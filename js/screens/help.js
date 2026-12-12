@@ -1,6 +1,6 @@
 // あそびかた（ヒーロー1人＋スワイプから3人選出の超シンプルルール）
 
-import { RULES, DRAFT, BONUS_DRAFT, UNIT_TAGS, TAGS, SKILLS } from '../rules.js';
+import { RULES, DRAFT, BONUS_DRAFT, UNIT_TAGS, TAGS, SKILLS, PARTY_COMBOS } from '../rules.js';
 import { CPUS } from '../cpus.js';
 import { ICON } from '../ui/icons.js';
 import { sfx } from '../audio.js';
@@ -40,7 +40,7 @@ export default function helpScreen(root, params, app) {
         </div>
         <ul>
           <li>${DRAFT.size} 人と出会い、気に入った人を最大 <b>${DRAFT.maxPicks} 人</b>までマッチ候補にキープできます。</li>
-          <li><b>SUPER LIKE（${DRAFT.supers} 回だけ）</b>で選んだ本命は<b>魅力 +${RULES.superAtk}・ハート +${RULES.superHp}</b> の超強化版！</li>
+          <li><b>SUPER LIKE（${DRAFT.supers} 回だけ）</b>で選んだ本命は<b>魅力 +${RULES.superAtk}・ハート +${RULES.superHp}</b> に加え、スキルや連携も強化された特別版！</li>
           <li><b>💖 相性◎</b> がついている人はリーダーと同じ趣味タグの目印です。</li>
         </ul>
       </section>
@@ -51,6 +51,8 @@ export default function helpScreen(root, params, app) {
         <ul>
           <li>対戦前に<b>「今日のデート場所」</b>と<b>「ライバルの 3 人」</b>が見えます。</li>
           <li>マッチ候補の中から、場所ボーナス（📍）やリーダー相性（💖）が活きる <b>${RULES.partySize} 人だけ</b> を選んでデートに出発！</li>
+          <li><b>${PARTY_COMBOS.trio.badge}（${PARTY_COMBOS.trio.name}）</b>：${PARTY_COMBOS.trio.desc}</li>
+          <li><b>${PARTY_COMBOS.rainbow.badge}（${PARTY_COMBOS.rainbow.name}）</b>：${PARTY_COMBOS.rainbow.desc}</li>
         </ul>
       </section>
 
@@ -64,7 +66,8 @@ export default function helpScreen(root, params, app) {
       </section>
 
       <section class="panel hs">
-        <h2>メンバーのスキル</h2>
+        <h2>メンバーのスキル＆掛け合い</h2>
+        <p class="muted small">各メンバーは固有スキルに加えて、味方の回復・応援・沼らせ・ガード・全体アピールなどに反応する<b>「連携」</b>を持っています。組み合わせるほど連鎖して強くなります！</p>
         <div class="kw-list">
           ${Object.values(SKILLS).map((sk) => `<div class="kw-row"><span class="k">${sk.badge}</span><p><b>${sk.name}</b>：${sk.desc}</p></div>`).join('')}
         </div>

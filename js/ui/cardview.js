@@ -67,8 +67,9 @@ export function bigCard(id, sup = false, o = {}) {
         ${tagPill(c.tag)}
       </div>
       ${profileSub}
-      <div class="tx">
+      <div class="tx${d.synLine ? ' dense' : ''}">
         <p class="fx"><em>${esc(d.badge)}</em>${fmtSkill(d.line)}</p>
+        ${d.synLine ? `<p class="syn"><em class="syn-em">連携</em>${fmtSkill(d.synLine)}</p>` : ''}
         ${quote}
       </div>
     </div>

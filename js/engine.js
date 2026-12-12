@@ -1,18 +1,21 @@
-// 4人パーティ（ヒーロー応援枠＋3人デートメンバー）シンプル対戦エンジン（DOM 依存なし）
+// 4人パーティ（リーダー応援枠＋3人デートメンバー）シンプル対戦エンジン（DOM 依存なし）
 //
 // ルール：
-//   ・味方3人 vs 相手3人。各サイドにリーダー（ヒーロー / ライバル）が応援枠としてつく
-//   ・ヒーローと同じ趣味タグの味方は「💖 相性マッチ」で魅力+2・ハート+3（現代美術館なら2倍）
-//   ・自分のターン：行動できるメンバー1人を選んで、相手1人（または全体）にアピール＆スキル発動
+//   ・味方3人 vs 相手3人。各サイドにリーダーが応援枠としてつく
+//   ・リーダーと同じ趣味タグの味方は「💖 相性マッチ」で魅力+2・ハート+3（現代美術館なら2倍）
+//   ・3人の趣味タグが全員一致で「🔥トリオ（全員魅力+2）」、全員バラバラで「🌈3色編成（全員HP+4・毎ラウンド魅力+1）」
+//   ・自分のターン：行動できるメンバー1人を選んで相手1人（または全体）にアピール＆スキル発動
+//   ・スキルや回復・沼らせ・ガードに反応して、味方同士の「掛け合い連鎖」が左から順に発火する！
 //   ・行動したメンバーは次ターンだけ「ひとやすみ（休憩）」※残り1人なら連続行動OK
 //   ・試合中1回だけ、自分のターンにリーダーの「★ 必殺アピール」を追加行動として発動できる
 //   ・相手3人のハートを全員0にしたら勝ち！
 
 import { RULES, SPOTS, SPOT_MAP } from './rules.js';
-import { effectiveStats } from './deck.js';
+import { effectiveStats, partyCombo } from './deck.js';
 import { clone } from './util.js';
 
 const SLOTS = [0, 1, 2];
+const CHAIN_LIMIT = 16;
 
 function emit(st, e) {
   st.ev.push(e);
@@ -43,6 +46,7 @@ export function snapUnit(u) {
     hp: u.hp,
     maxHp: u.maxHp,
     skill: { ...u.skill },
+    synergy: u.synergy ? { ...u.synergy } : null,
     guard: !!u.guard,
     debuff: u.debuff,
     rest: !!u.rest,
@@ -53,11 +57,29 @@ export function snapUnit(u) {
   };
 }
 
+/** 場にいる味方の「スキル数値底上げ（ユウキなど）」の合計 */
+export function skillAmpOf(st, pi) {
+  let amp = 0;
+  for (const a of aliveUnits(st, pi)) {
+    if (a.synergy?.op === 'skillAmp') amp += a.synergy.n || 1;
+  }
+  return amp;
+}
+
+/** 味方の応援強化（レオなど）の合計 */
+function boostPlusOf(st, pi) {
+  let plus = 0;
+  for (const a of aliveUnits(st, pi)) {
+    if (a.synergy?.op === 'boostPlus') plus += a.synergy.n || 1;
+  }
+  return plus;
+}
+
 /**
  * 対戦を作る
  * @param {object} o
  * @param {Array<Array<{id,sup,k}>>} o.parties [自分3人, 相手3人]
- * @param {Array<object>} o.heroes [自分のヒーロー, 相手リーダー]
+ * @param {Array<object>} o.heroes [自分のリーダー, 相手リーダー]
  * @param {string} [o.spotId] デート場所ID（省略時ランダム）
  * @param {number} [o.first] 先攻（0 か 1）
  * @param {Function} [o.rnd]
@@ -68,8 +90,14 @@ export function createBattle({ parties, heroes, spotId = null, first = 0, rnd = 
 
   const players = [0, 1].map((pi) => {
     const hero = heroes[pi];
-    const units = parties[pi].slice(0, RULES.partySize).map((c, slot) => {
-      const eff = effectiveStats(c.id, c.sup, { heroTag: hero?.tag || null, spotId: chosenSpot });
+    const trio = parties[pi].slice(0, RULES.partySize);
+    const combo = partyCombo(trio);
+    const units = trio.map((c, slot) => {
+      const eff = effectiveStats(c.id, c.sup, {
+        heroTag: hero?.tag || null,
+        spotId: chosenSpot,
+        comboId: combo?.id || null,
+      });
       return {
         uid: uid++,
         k: c.k || `u-${pi}-${slot}`,
@@ -85,6 +113,7 @@ export function createBattle({ parties, heroes, spotId = null, first = 0, rnd = 
         maxHp: eff.hp,
         hp: eff.hp,
         skill: { ...eff.skill },
+        synergy: eff.synergy ? { ...eff.synergy } : null,
         guard: !!eff.guard,
         debuff: 0,
         rest: false,
@@ -97,6 +126,7 @@ export function createBattle({ parties, heroes, spotId = null, first = 0, rnd = 
     });
     return {
       hero: clone(hero),
+      combo: combo ? { ...combo } : null,
       spUsed: false,
       units,
     };
@@ -109,9 +139,11 @@ export function createBattle({ parties, heroes, spotId = null, first = 0, rnd = 
     active: first,
     first,
     winner: null,
+    chain: 0,
+    chainGuard: 0,
     players,
     ev: [],
-    stats: [0, 1].map(() => ({ dealt: 0, healed: 0, actions: 0, spUsed: false })),
+    stats: [0, 1].map(() => ({ dealt: 0, healed: 0, actions: 0, spUsed: false, chains: 0 })),
   };
 }
 
@@ -129,40 +161,83 @@ export function actableSlots(st, pi) {
   return SLOTS.filter((slot) => canAct(st, pi, slot));
 }
 
-/** 指定メンバーがねらえる相手スロット一覧（ガード持ちがいれば優先、貫通・全体は無視） */
+function hasGuardIgnore(st, pi, u) {
+  if (u.skill.op === 'snipe') return true;
+  if (u.synergy?.op === 'withGuardBonus' && aliveUnits(st, pi).some((a) => a.guard)) return true;
+  return false;
+}
+
+/** 指定メンバーがねらえる相手スロット一覧（ガード持ちがいれば優先、貫通・全体・ガード連携は無視） */
 export function legalTargets(st, pi, slot) {
   if (!canAct(st, pi, slot)) return [];
   const u = st.players[pi].units[slot];
   const enemies = aliveUnits(st, 1 - pi);
   if (!enemies.length) return [];
-  if (u.skill.op === 'sweep' || u.skill.op === 'snipe') {
+  if (u.skill.op === 'sweep' || hasGuardIgnore(st, pi, u)) {
     return enemies.map((e) => e.slot);
   }
   const guarded = enemies.filter((e) => e.guard);
   return (guarded.length ? guarded : enemies).map((e) => e.slot);
 }
 
-/** 相性コンボが発動中か（ヒーローか他の生存味方に同じ趣味タグがいる） */
+/** 相性コンボが発動中か（リーダーか他の生存味方に同じ趣味タグがいる） */
 export function hasComboBuddy(st, pi, u) {
   if (st.players[pi].hero?.tag === u.tag) return true;
   return st.players[pi].units.some((o) => o !== u && o.alive && o.tag === u.tag);
 }
 
-/** 実効ダメージ計算（UIプレビュー＆実行共通） */
-export function previewDamage(st, pi, u) {
+/** 実効ダメージ計算（UIプレビュー＆実行共通。target を渡すと沼らせ倍率も反映） */
+export function previewDamage(st, pi, u, target = null) {
   const deb = u.debuff || 0;
-  if (u.skill.op === 'sweep') {
-    const bonus = u.atk - u.cardAtk;
-    return Math.max(1, (u.skill.n || 3) + bonus - deb);
+  const amp = skillAmpOf(st, pi);
+  let effAtk = u.atk;
+  if (u.synergy?.op === 'copyMaxAtk') {
+    for (const a of aliveUnits(st, pi)) if (a.atk > effAtk) effAtk = a.atk;
   }
-  let dmg = u.atk;
-  if (u.skill.op === 'combo' && hasComboBuddy(st, pi, u)) dmg += u.skill.n || 0;
-  if (u.skill.op === 'snipe') dmg += u.skill.n || 0;
-  return Math.max(1, dmg - deb);
+
+  let dmg;
+  if (u.skill.op === 'sweep') {
+    const bonus = effAtk - u.cardAtk;
+    let base = (u.skill.n || 3) + amp + bonus;
+    if (u.synergy?.op === 'highHpSweep' && u.hp * 2 >= u.maxHp) {
+      base += u.synergy.n || 2;
+    }
+    if (u.synergy?.op === 'perDebuffAtk') {
+      const debCnt = aliveUnits(st, 1 - pi).filter((e) => e.debuff > 0).length;
+      base += debCnt * (u.synergy.n || 2);
+    }
+    dmg = Math.max(1, base - deb);
+  } else {
+    let base = effAtk;
+    if (u.skill.op === 'combo' && hasComboBuddy(st, pi, u)) base += (u.skill.n || 0) + amp;
+    if (u.skill.op === 'snipe') base += (u.skill.n || 0) + amp;
+    if (u.synergy?.op === 'onRestAtk' && aliveUnits(st, pi).some((a) => a !== u && a.rest)) {
+      base += u.synergy.n || 3;
+    }
+    if (u.synergy?.op === 'withGuardBonus' && aliveUnits(st, pi).some((a) => a.guard)) {
+      base += u.synergy.n || 3;
+    }
+    dmg = Math.max(1, base - deb);
+  }
+
+  if (target && target.debuff > 0 && u.synergy?.op === 'debuffMult') {
+    dmg = Math.max(1, Math.ceil(dmg * (u.synergy.mult || 1.5)));
+  }
+  return dmg;
+}
+
+/** 掛け合い連鎖の発動を記録・通知 */
+function emitChain(st, u, label) {
+  if (st.chainGuard >= CHAIN_LIMIT) return false;
+  st.chain++;
+  st.chainGuard++;
+  st.stats[u.owner].chains++;
+  emit(st, { t: 'synergy', p: u.owner, slot: u.slot, name: u.name, label, chain: st.chain });
+  return true;
 }
 
 function dealDamage(st, attacker, target, rawDmg, { ignoreGuard = false } = {}) {
-  if (!target || !target.alive) return 0;
+  if (!target || !target.alive) return { dealt: 0, ko: false, guarded: false };
   let dmg = Math.max(1, rawDmg);
   let guarded = false;
   if (target.guard && !ignoreGuard) {
@@ -179,32 +254,144 @@ function dealDamage(st, attacker, target, rawDmg, { ignoreGuard = false } = {}) 
     st.stats[1 - target.owner].dealt += dmg;
   }
   emit(st, { t: 'damage', p: target.owner, slot: target.slot, n: dmg, hp: target.hp, maxHp: target.maxHp, guarded });
+
+  let ko = false;
   if (target.hp <= 0) {
     target.alive = false;
     target.guard = false;
     target.rest = false;
     target.debuff = 0;
+    ko = true;
     emit(st, { t: 'ko', p: target.owner, slot: target.slot, name: target.name });
   }
-  return dmg;
-}
 
-function healUnit(st, pi, u, n) {
-  if (!u || !u.alive || n <= 0) return 0;
-  const before = u.hp;
-  u.hp = Math.min(u.maxHp, u.hp + n);
-  const diff = u.hp - before;
-  if (diff > 0) {
-    st.stats[pi].healed += diff;
-    emit(st, { t: 'heal', p: u.owner, slot: u.slot, n: diff, hp: u.hp, maxHp: u.maxHp });
+  // ガードで受けたときの掛け合い（ダイチ・ハヤト）
+  if (guarded && target.alive && target.synergy?.op === 'onGuardHitBuff') {
+    if (emitChain(st, target, 'かばい応援！')) {
+      const n = target.synergy.n || 1;
+      buffBatch(st, target.owner, aliveUnits(st, target.owner).map((a) => ({ u: a, n })), { fromSynergy: true });
+    }
   }
-  return diff;
+
+  return { dealt: dmg, ko, guarded };
 }
 
-function buffAtk(st, u, n) {
-  if (!u || !u.alive || n <= 0) return;
+function applyBuffRaw(st, u, n) {
+  if (!u || !u.alive || n <= 0) return false;
   u.atk += n;
   emit(st, { t: 'buff', p: u.owner, slot: u.slot, n, atk: u.atk });
+  return true;
+}
+
+/** 魅力アップをまとめて適用し、注目アップ・応援いやし等の掛け合いを連鎖させる */
+function buffBatch(st, pi, entries, { isBoostSkill = false, fromSelfReaction = false } = {}) {
+  const buffed = [];
+  for (const { u, n } of entries) {
+    if (applyBuffRaw(st, u, n)) buffed.push(u);
+  }
+  if (!buffed.length || st.chainGuard >= CHAIN_LIMIT) return;
+
+  // 他の味方が魅力アップしたときの掛け合い（ミナト）
+  if (!fromSelfReaction) {
+    for (const a of aliveUnits(st, pi)) {
+      if (a.synergy?.op === 'onBuffSelf' && buffed.some((b) => b !== a)) {
+        if (emitChain(st, a, '注目アップ！')) {
+          applyBuffRaw(st, a, a.synergy.n || 1);
+        }
+      }
+    }
+  }
+
+  // 応援スキルを使ったときの掛け合い（ユウト・ミント：味方全員回復 → さらに回復連鎖へ！）
+  if (isBoostSkill) {
+    for (const a of aliveUnits(st, pi)) {
+      if (a.synergy?.op === 'onAllyBoostHeal') {
+        if (emitChain(st, a, '応援いやし！')) {
+          const healN = a.synergy.n || 2;
+          healBatch(st, pi, aliveUnits(st, pi).map((x) => ({ u: x, n: healN })));
+        }
+      }
+    }
+  }
+}
+
+/** 回復をまとめて適用し、回復連鎖・満タン変換を発火させる */
+function healBatch(st, pi, entries) {
+  const healed = [];
+  const overhealed = [];
+  for (const { u, n } of entries) {
+    if (!u || !u.alive || n <= 0) continue;
+    const before = u.hp;
+    if (before >= u.maxHp) {
+      overhealed.push(u);
+      continue;
+    }
+    u.hp = Math.min(u.maxHp, u.hp + n);
+    const diff = u.hp - before;
+    if (diff > 0) {
+      st.stats[pi].healed += diff;
+      emit(st, { t: 'heal', p: u.owner, slot: u.slot, n: diff, hp: u.hp, maxHp: u.maxHp });
+      healed.push(u);
+    }
+  }
+  if ((!healed.length && !overhealed.length) || st.chainGuard >= CHAIN_LIMIT) return;
+
+  const touched = new Set([...healed, ...overhealed]);
+  for (const a of aliveUnits(st, pi)) {
+    const sy = a.synergy;
+    if (!sy) continue;
+    if (sy.op === 'onSelfHealAtk' && touched.has(a)) {
+      if (emitChain(st, a, 'いやしパワー！')) {
+        buffBatch(st, pi, [{ u: a, n: sy.n || 1 }]);
+      }
+    } else if (sy.op === 'overhealAtk' && overhealed.includes(a)) {
+      if (emitChain(st, a, '満タン変換！')) {
+        buffBatch(st, pi, [{ u: a, n: sy.n || 2 }]);
+      }
+    } else if (sy.op === 'overhealAllAtk' && overhealed.length > 0) {
+      if (emitChain(st, a, 'スイーツ変換！')) {
+        const n = sy.n || 1;
+        buffBatch(st, pi, overhealed.filter((x) => x.alive).map((x) => ({ u: x, n })));
+      }
+    } else if (sy.op === 'onHealAllAtk') {
+      if (emitChain(st, a, 'いやし連鎖！')) {
+        const n = sy.n || 1;
+        buffBatch(st, pi, aliveUnits(st, pi).map((x) => ({ u: x, n })));
+      }
+    }
+  }
+}
+
+/** 沼らせ（デバフ）を適用し、沼らせ連動の掛け合いを発火させる */
+function debuffBatch(st, actorPi, targets, n) {
+  if (n <= 0) return { anyKo: false };
+  const applied = [];
+  for (const t of targets) {
+    if (!t || !t.alive) continue;
+    t.debuff += n;
+    emit(st, { t: 'debuff', p: t.owner, slot: t.slot, n, debuff: t.debuff });
+    applied.push(t);
+  }
+  let anyKo = false;
+  if (!applied.length || st.chainGuard >= CHAIN_LIMIT) return { anyKo };
+
+  for (const a of aliveUnits(st, actorPi)) {
+    const sy = a.synergy;
+    if (!sy) continue;
+    if (sy.op === 'onDebuffSelf') {
+      if (emitChain(st, a, '沼らせブースト！')) {
+        if (sy.atk) buffBatch(st, actorPi, [{ u: a, n: sy.atk }]);
+        if (sy.heal) healBatch(st, actorPi, [{ u: a, n: sy.heal }]);
+      }
+    } else if (sy.op === 'onDebuffFollow') {
+      const tgt = applied.find((t) => t.alive) || aliveUnits(st, 1 - actorPi)[0];
+      if (tgt && emitChain(st, a, '沼らせ追撃！')) {
+        const res = dealDamage(st, a, tgt, sy.n || 2, { ignoreGuard: true });
+        if (res.ko) anyKo = true;
+      }
+    }
+  }
+  return { anyKo };
 }
 
 function checkWin(st) {
@@ -229,29 +416,42 @@ function checkWin(st) {
   return false;
 }
 
-function applyEndOfRoundSpot(st) {
+function applyEndOfRound(st) {
+  st.chain = 0;
+  st.chainGuard = 0;
   const spot = SPOT_MAP[st.spotId];
-  if (!spot) return;
-  const r = spot.rule;
-  if (r.op === 'endHealAll') {
-    emit(st, { t: 'spotTick', label: `${spot.name}：全員HP +${r.heal}` });
-    for (const pi of [0, 1]) {
-      for (const u of aliveUnits(st, pi)) healUnit(st, pi, u, r.heal);
-    }
-  } else if (r.op === 'tagAtkHeal') {
-    const any = [0, 1].some((pi) => aliveUnits(st, pi).some((u) => u.tag === r.tag && u.hp < u.maxHp));
-    if (any) {
-      emit(st, { t: 'spotTick', label: `${spot.name}：カフェHP +${r.heal}` });
+  if (spot) {
+    const r = spot.rule;
+    if (r.op === 'endHealAll') {
+      emit(st, { t: 'spotTick', label: `${spot.name}：全員HP +${r.heal}` });
       for (const pi of [0, 1]) {
-        for (const u of aliveUnits(st, pi)) {
-          if (u.tag === r.tag) healUnit(st, pi, u, r.heal);
+        healBatch(st, pi, aliveUnits(st, pi).map((u) => ({ u, n: r.heal })));
+      }
+    } else if (r.op === 'tagAtkHeal') {
+      const any = [0, 1].some((pi) => aliveUnits(st, pi).some((u) => u.tag === r.tag));
+      if (any) {
+        emit(st, { t: 'spotTick', label: `${spot.name}：カフェHP +${r.heal}` });
+        for (const pi of [0, 1]) {
+          const list = aliveUnits(st, pi).filter((u) => u.tag === r.tag).map((u) => ({ u, n: r.heal }));
+          if (list.length) healBatch(st, pi, list);
         }
       }
+    } else if (r.op === 'endGrowAll') {
+      emit(st, { t: 'spotTick', label: `${spot.name}：全員魅力 +${r.atk}` });
+      for (const pi of [0, 1]) {
+        buffBatch(st, pi, aliveUnits(st, pi).map((u) => ({ u, n: r.atk })));
+      }
     }
-  } else if (r.op === 'endGrowAll') {
-    emit(st, { t: 'spotTick', label: `${spot.name}：全員魅力 +${r.atk}` });
-    for (const pi of [0, 1]) {
-      for (const u of aliveUnits(st, pi)) buffAtk(st, u, r.atk);
+  }
+
+  // パーティ相性「🌈3色編成」の毎ラウンド回復（回復シナジーとも連動！）
+  for (const pi of [0, 1]) {
+    if (st.players[pi].combo?.id === 'rainbow') {
+      const alive = aliveUnits(st, pi);
+      if (alive.length) {
+        emit(st, { t: 'comboTick', p: pi, label: `🌈 3色編成：全員HP +${RULES.rainbowHeal}` });
+        healBatch(st, pi, alive.map((u) => ({ u, n: RULES.rainbowHeal })));
+      }
     }
   }
 }
@@ -262,55 +462,144 @@ export function actUnit(st, pi, slot, targetSlot) {
   const legal = legalTargets(st, pi, slot);
   if (!legal.includes(targetSlot)) return [];
 
+  st.chain = 0;
+  st.chainGuard = 0;
+
   const u = st.players[pi].units[slot];
-  const dmg = previewDamage(st, pi, u);
   const aoe = u.skill.op === 'sweep';
-  const ignoreGuard = u.skill.op === 'snipe';
+  const ignoreGuard = hasGuardIgnore(st, pi, u);
+  const amp = skillAmpOf(st, pi);
 
   st.stats[pi].actions++;
   emit(st, { t: 'act', p: pi, slot, target: targetSlot, aoe, skill: u.skill.op, name: u.name });
 
-  u.debuff = 0;
+  // コピー掛け合い発動演出（他の味方のより高い魅力をコピーしたとき）
+  if (u.synergy?.op === 'copyMaxAtk') {
+    const maxA = Math.max(...aliveUnits(st, pi).map((a) => a.atk));
+    if (maxA > u.atk) emitChain(st, u, `魅力コピー(${maxA})！`);
+  }
+
+  let mainKo = false;
+  let sweepHits = 0;
 
   // アピール（ダメージ）
   if (aoe) {
-    for (const e of aliveUnits(st, 1 - pi)) {
-      dealDamage(st, u, e, dmg, { ignoreGuard: false });
+    const enemies = aliveUnits(st, 1 - pi);
+    const hitDebuffed = u.synergy?.op === 'debuffMult' && enemies.some((e) => e.debuff > 0);
+    if (hitDebuffed) emitChain(st, u, `沼ブレイク ×${u.synergy.mult}！`);
+    for (const e of enemies) {
+      const dmg = previewDamage(st, pi, u, e);
+      const res = dealDamage(st, u, e, dmg, { ignoreGuard: false });
+      if (res.dealt > 0) sweepHits++;
+      if (res.ko) mainKo = true;
     }
+    u.debuff = 0;
   } else {
     const tgt = st.players[1 - pi].units[targetSlot];
-    dealDamage(st, u, tgt, dmg, { ignoreGuard });
+    if (tgt && tgt.debuff > 0 && u.synergy?.op === 'debuffMult') {
+      emitChain(st, u, `沼ブレイク ×${u.synergy.mult}！`);
+    }
+    const dmg = previewDamage(st, pi, u, tgt);
+    u.debuff = 0;
+    const res = dealDamage(st, u, tgt, dmg, { ignoreGuard });
+    if (res.ko) mainKo = true;
     if (u.skill.op === 'heavy' && tgt.alive) {
-      tgt.debuff += u.skill.n || 2;
-      emit(st, { t: 'debuff', p: tgt.owner, slot: tgt.slot, n: u.skill.n || 2, debuff: tgt.debuff });
+      debuffBatch(st, pi, [tgt], (u.skill.n || 2) + amp);
     }
   }
 
   // 固有スキル効果
   if (u.skill.op === 'heal') {
-    for (const a of aliveUnits(st, pi)) healUnit(st, pi, a, u.skill.n || 3);
+    const baseN = (u.skill.n || 3) + amp;
+    const sameBonus = u.synergy?.op === 'sameTagHealPlus' ? (u.synergy.n || 2) : 0;
+    healBatch(st, pi, aliveUnits(st, pi).map((a) => ({
+      u: a,
+      n: baseN + (sameBonus && a !== u && a.tag === u.tag ? sameBonus : 0),
+    })));
   } else if (u.skill.op === 'boost') {
-    for (const a of aliveUnits(st, pi)) buffAtk(st, a, u.skill.n || 1);
+    const baseN = (u.skill.n || 1) + amp + boostPlusOf(st, pi);
+    const sameDouble = u.synergy?.op === 'sameTagBoostDouble';
+    buffBatch(
+      st,
+      pi,
+      aliveUnits(st, pi).map((a) => ({ u: a, n: sameDouble && a !== u && a.tag === u.tag ? baseN * 2 : baseN })),
+      { isBoostSkill: true },
+    );
   } else if (u.skill.op === 'guard') {
     u.guard = true;
     emit(st, { t: 'guard', p: pi, slot });
   } else if (u.skill.op === 'drain') {
-    healUnit(st, pi, u, u.skill.n || 3);
+    healBatch(st, pi, [{ u, n: (u.skill.n || 3) + amp }]);
   }
 
-  // 1ターン休憩ローテーション（前の休憩を解除し、行動した人だけ1ターン休憩）
+  // 全体アピール連動（ユイ：2人以上に当てて成長 / サキ：最小HP敵へ自動追撃）
+  if (aoe && sweepHits >= 2 && u.alive && u.synergy?.op === 'onSweepAtk') {
+    if (emitChain(st, u, '注目アップ！')) {
+      buffBatch(st, pi, [{ u, n: u.synergy.n || 1 }]);
+    }
+  }
+  if (aoe && aliveUnits(st, 1 - pi).length > 0) {
+    for (const a of aliveUnits(st, pi)) {
+      if (a !== u && a.synergy?.op === 'sweepFollow') {
+        const low = aliveUnits(st, 1 - pi).reduce((best, e) => (!best || e.hp < best.hp ? e : best), null);
+        if (low && emitChain(st, a, '狙い撃ち追撃！')) {
+          dealDamage(st, a, low, a.synergy.n || 4, { ignoreGuard: true });
+        }
+      }
+    }
+  }
+
+  // 味方行動に反応する掛け合い（左から右の順：同趣味追撃・気合アップ）
+  for (const a of aliveUnits(st, pi)) {
+    if (a === u) continue;
+    const sy = a.synergy;
+    if (!sy) continue;
+    if (sy.op === 'tagFollow' && a.tag === u.tag) {
+      const enemies = aliveUnits(st, 1 - pi);
+      if (enemies.length) {
+        const prefer = st.players[1 - pi].units[targetSlot];
+        const tgt = prefer && prefer.alive ? prefer : enemies[0];
+        if (emitChain(st, a, '息ぴったり追撃！')) {
+          dealDamage(st, a, tgt, sy.n || 2, { ignoreGuard: false });
+        }
+      }
+    } else if (sy.op === 'onAllyActAtk' && (!sy.needGuard || a.guard)) {
+      if (emitChain(st, a, '気合アップ！')) {
+        buffBatch(st, pi, [{ u: a, n: sy.n || 1 }]);
+      }
+    }
+  }
+
+  // ダウン時の掛け合い（タクヤ：全員魅力+2 / キョウコ：魅力+1＆連続行動）
+  let noRest = false;
+  if (mainKo && u.alive) {
+    if (u.synergy?.op === 'koBuffAll') {
+      if (emitChain(st, u, '決めポーズ！')) {
+        const n = u.synergy.n || 2;
+        buffBatch(st, pi, aliveUnits(st, pi).map((a) => ({ u: a, n })));
+      }
+    } else if (u.synergy?.op === 'koEncore') {
+      if (emitChain(st, u, 'アンコール連撃！')) {
+        noRest = true;
+        buffBatch(st, pi, [{ u, n: u.synergy.n || 1 }]);
+      }
+    }
+  }
+
+  // 1ターン休憩ローテーション（前の休憩を解除し、行動した人だけ1ターン休憩。アンコール時は休憩なし）
   for (const a of st.players[pi].units) a.rest = false;
-  if (aliveUnits(st, pi).length > 1) u.rest = true;
+  if (!noRest && aliveUnits(st, pi).length > 1) u.rest = true;
 
   if (checkWin(st)) return flush(st);
 
-  // ターン交代・ラウンド終了時のデート場所効果
+  // ターン交代・ラウンド終了時のデート場所＆3色編成効果
   const finishedRound = st.active !== st.first;
   st.turn++;
   st.active = 1 - pi;
   if (finishedRound) {
-    applyEndOfRoundSpot(st);
+    applyEndOfRound(st);
     st.round++;
+    if (checkWin(st)) return flush(st);
   }
 
   if (st.turn > RULES.turnLimit) {
@@ -329,11 +618,14 @@ export function actUnit(st, pi, slot, targetSlot) {
   return flush(st);
 }
 
-/** 試合中 1 回だけの「ヒーロー（リーダー）必殺アピール」を発動（通常行動とは別枠！） */
+/** 試合中 1 回だけの「リーダー必殺アピール」を発動（通常行動とは別枠！掛け合いも連鎖する） */
 export function useHeroSp(st, pi) {
   if (st.winner !== null || st.active !== pi) return [];
   const pl = st.players[pi];
   if (pl.spUsed || !pl.hero?.sp) return [];
+
+  st.chain = 0;
+  st.chainGuard = 0;
 
   pl.spUsed = true;
   st.stats[pi].spUsed = true;
@@ -345,29 +637,22 @@ export function useHeroSp(st, pi) {
 
   switch (sp.op) {
     case 'healBoost':
-      for (const a of allies) {
-        if (sp.heal) healUnit(st, pi, a, sp.heal);
-        if (sp.atk) buffAtk(st, a, sp.atk);
-      }
+      if (sp.heal) healBatch(st, pi, allies.map((a) => ({ u: a, n: sp.heal })));
+      if (sp.atk) buffBatch(st, pi, allies.map((a) => ({ u: a, n: sp.atk })));
       break;
     case 'aoeDebuff':
       for (const e of enemies) {
         if (sp.dmg) dealDamage(st, null, e, sp.dmg);
-        if (e.alive && sp.debuff) {
-          e.debuff += sp.debuff;
-          emit(st, { t: 'debuff', p: e.owner, slot: e.slot, n: sp.debuff, debuff: e.debuff });
-        }
       }
+      if (sp.debuff) debuffBatch(st, pi, aliveUnits(st, 1 - pi), sp.debuff);
       break;
     case 'aoeRefresh':
       for (const e of enemies) {
         if (sp.dmg) dealDamage(st, null, e, sp.dmg);
       }
-      for (const a of allies) {
-        a.rest = false;
-        if (sp.atk) buffAtk(st, a, sp.atk);
-      }
+      for (const a of allies) a.rest = false;
       emit(st, { t: 'refresh', p: pi });
+      if (sp.atk) buffBatch(st, pi, allies.map((a) => ({ u: a, n: sp.atk })));
       break;
     case 'snipeGuard': {
       const top = enemies.reduce((best, e) => (!best || e.hp > best.hp ? e : best), null);
@@ -382,9 +667,7 @@ export function useHeroSp(st, pi) {
       for (const e of enemies) {
         if (sp.dmg) dealDamage(st, null, e, sp.dmg);
       }
-      for (const a of allies) {
-        if (sp.heal) healUnit(st, pi, a, sp.heal);
-      }
+      if (sp.heal) healBatch(st, pi, allies.map((a) => ({ u: a, n: sp.heal })));
       break;
     default:
       break;

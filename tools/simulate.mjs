@@ -18,8 +18,8 @@ function simDraft(hero, seed) {
     const v = charValue(e.id, false, { heroTag: hero.tag });
     const left = d.size - d.index;
     const need = Math.max(0, 3 - d.picks.length);
-    if (canSuper(d) && (v >= 28 || left <= 2)) decide(d, 'super');
-    else if (v >= 23 || left <= need) decide(d, 'like');
+    if (canSuper(d) && (v >= 32 || left <= 2)) decide(d, 'super');
+    else if (v >= 26 || left <= need) decide(d, 'like');
     else decide(d, 'nope');
   }
   return d.picks;
@@ -44,7 +44,7 @@ function playOne(hero, pool, cpu, seed) {
     if (st.winner !== null) break;
     actUnit(st, pi, mv.slot, mv.target);
   }
-  return { winner: st.winner, turns: st.turn };
+  return { winner: st.winner, turns: st.turn, chains: st.stats[0].chains + st.stats[1].chains };
 }
 
 console.log(`== ヒーロー＋10人スワイプ→3人選出（操作: normal） vs CPU ×${N} ==`);
@@ -52,6 +52,7 @@ for (const cpu of CPUS) {
   let w = 0;
   let dr = 0;
   let turns = 0;
+  let chains = 0;
   for (let i = 0; i < N; i++) {
     const hero = HEROES[i % HEROES.length];
     const pool = simDraft(hero, 10000 + i * 31 + cpu.stars * 7);
@@ -59,9 +60,11 @@ for (const cpu of CPUS) {
     if (r.winner === 0) w++;
     else if (r.winner === 'draw') dr++;
     turns += r.turns;
+    chains += r.chains;
   }
   const pct = ((w / N) * 100).toFixed(1).padStart(5);
   const dpct = ((dr / N) * 100).toFixed(1).padStart(4);
   const avgT = (turns / N).toFixed(1);
-  console.log(`${cpu.name.padEnd(6, '　')} (${cpu.level.padEnd(6)}) 勝率 ${pct}%  引分 ${dpct}%  平均 ${avgT}T`);
+  const avgC = (chains / N).toFixed(1);
+  console.log(`${cpu.name.padEnd(6, '　')} (${cpu.level.padEnd(6)}) 勝率 ${pct}%  引分 ${dpct}%  平均 ${avgT}T  連鎖 ${avgC}回`);
 }

@@ -5,7 +5,7 @@ import { RULES, DRAFT, BONUS_DRAFT, HEROES, SPOTS } from '../js/rules.js';
 import { COLLECTIBLE, CARD_MAP, cardStats } from '../js/cards.js';
 import { CPUS, cpuParty, cpuLeader } from '../js/cpus.js';
 import { createDraft, current, decide, undo, canSuper } from '../js/draft.js';
-import { autoParty, buildParty } from '../js/deck.js';
+import { autoParty, buildParty, partyCombo } from '../js/deck.js';
 import { createBattle, actUnit, useHeroSp } from '../js/engine.js';
 import { chooseMove } from '../js/ai.js';
 import { describe, superText } from '../js/text.js';
@@ -73,10 +73,16 @@ test('全キャラ・全ライバル・全ヒーローのデータ整合性チ�
     assert.ok(c.name && c.quote && c.art?.img && c.tag && c.atk > 0 && c.hp > 0);
     const d = describe(c.id, false);
     assert.ok(d.badge && d.line);
+    assert.ok(d.synLine && d.synLine.length > 0, `${c.id} has synergy text`);
     assert.ok(superText(c.id).includes('魅力'));
     const sup = cardStats(c.id, true);
     assert.ok(sup.atk > c.atk && sup.hp > c.hp);
+    if (c.sl?.skillN) assert.equal(sup.skill.n, c.skill.n + c.sl.skillN, `${c.id} super skillN`);
+    if (c.sl?.synN) assert.equal(sup.synergy.n, c.synergy.n + c.sl.synN, `${c.id} super synN`);
   }
+  assert.equal(partyCombo([{ id: 'slime' }, { id: 'pebble' }, { id: 'fairy' }])?.id, 'trio');
+  assert.equal(partyCombo([{ id: 'slime' }, { id: 'goblin' }, { id: 'bat' }])?.id, 'rainbow');
+  assert.equal(partyCombo([{ id: 'slime' }, { id: 'pebble' }, { id: 'goblin' }]), null);
   for (const cpu of CPUS) {
     const p = cpuParty(cpu);
     assert.equal(p.length, RULES.partySize);

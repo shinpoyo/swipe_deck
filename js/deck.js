@@ -1,7 +1,18 @@
 // パーティ選出（マッチ候補から 3 人を選ぶ）のヘルパー
 
-import { RULES, RARITIES, UNIT_TAGS, HERO_MAP, SPOT_MAP } from './rules.js';
+import { RULES, RARITIES, UNIT_TAGS, HERO_MAP, SPOT_MAP, PARTY_COMBOS } from './rules.js';
 import { CARD_MAP, cardStats } from './cards.js';
+
+/** 3 人のタグ組み合わせからパーティ相性（トリオ／オールスター／なし）を判定 */
+export function partyCombo(cards) {
+  if (!cards || cards.length < RULES.partySize) return null;
+  const tags = cards.slice(0, RULES.partySize).map((c) => c.tag || CARD_MAP[c.id]?.tag).filter(Boolean);
+  if (tags.length < RULES.partySize) return null;
+  const uniq = new Set(tags).size;
+  if (uniq === 1) return PARTY_COMBOS.trio;
+  if (uniq === RULES.partySize) return PARTY_COMBOS.rainbow;
+  return null;
+}
 
 /** 指定したヒーロー・デート場所でのキャラクター 1 人の強さ目安 */
 export function charValue(id, sup = false, { heroTag = null, spotId = null } = {}) {
@@ -37,7 +48,55 @@ export function charValue(id, sup = false, { heroTag = null, spotId = null } = {
     default: break;
   }
 
+  // 掛け合い（synergy）の基礎評価
+  if (s.synergy) {
+    switch (s.synergy.op) {
+      case 'skillAmp': extra += 5.5; break;
+      case 'onHealAllAtk': extra += 4.2; break;
+      case 'debuffMult': extra += 3.5; break;
+      case 'copyMaxAtk': extra += 3.0; break;
+      case 'koEncore': extra += 4.0; break;
+      case 'tagFollow': extra += (s.synergy.n || 2) * 1.2; break;
+      case 'sweepFollow': extra += (s.synergy.n || 3) * 0.9; break;
+      case 'onBuffSelf': extra += 3.2; break;
+      case 'boostPlus': extra += 3.2; break;
+      default: extra += 2.2; break;
+    }
+  }
+
   return atk * 2.4 + hp * 0.75 + extra + (sup ? 1 : 0) + RARITIES[s.rarity].rank * 0.5;
+}
+
+/** 3 人組のパーティ相性・掛け合いシナジーの合計ボーナス（おまかせ選出用） */
+export function trioSynergyScore(trio, { heroTag = null } = {}) {
+  let score = 0;
+  const combo = partyCombo(trio);
+  if (combo?.id === 'trio') score += 9.5;
+  else if (combo?.id === 'rainbow') score += 7.0;
+
+  const stats = trio.map((c) => cardStats(c.id, c.sup));
+  const hasHeal = stats.some((s) => s.skill.op === 'heal' || s.skill.op === 'drain') || heroTag === 'cafe' || heroTag === 'elite';
+  const hasDebuff = stats.some((s) => s.skill.op === 'heavy') || heroTag === 'night';
+  const hasBoost = stats.some((s) => s.skill.op === 'boost') || heroTag === 'cafe' || heroTag === 'active';
+  const hasGuard = stats.some((s) => s.skill.op === 'guard') || heroTag === 'style';
+  const hasSweep = stats.some((s) => s.skill.op === 'sweep');
+  const tagCounts = {};
+  for (const s of stats) tagCounts[s.tag] = (tagCounts[s.tag] || 0) + 1;
+
+  for (const s of stats) {
+    const sy = s.synergy;
+    if (!sy) continue;
+    if ((sy.op === 'onSelfHealAtk' || sy.op === 'onHealAllAtk' || sy.op === 'overhealAtk' || sy.op === 'overhealAllAtk') && hasHeal) score += 3.5;
+    if ((sy.op === 'debuffMult' || sy.op === 'onDebuffSelf' || sy.op === 'onDebuffFollow' || sy.op === 'perDebuffAtk') && hasDebuff) score += 4.2;
+    if ((sy.op === 'onBuffSelf' || sy.op === 'onAllyBoostHeal' || sy.op === 'boostPlus') && hasBoost) score += 3.5;
+    if (sy.op === 'withGuardBonus' && hasGuard) score += 3.5;
+    if (sy.op === 'sweepFollow' && hasSweep) score += 4.0;
+    if (sy.op === 'tagFollow' && (tagCounts[s.tag] || 0) >= 2) score += 4.5;
+    if (sy.op === 'sameTagBoostDouble' && (tagCounts[s.tag] || 0) >= 2) score += 2.5;
+    if (sy.op === 'sameTagHealPlus' && (tagCounts[s.tag] || 0) >= 2) score += 2.5;
+    if (sy.op === 'copyMaxAtk' && hasBoost) score += 3.0;
+  }
+  return score;
 }
 
 /** 趣味タグごとの人数 */
@@ -55,22 +114,38 @@ export function fillers(n, start = 0) {
   return Array.from({ length: n }, (_, i) => ({ id: 'recruit', sup: false, k: `fill-${start + i}`, filler: true }));
 }
 
-/** マッチ候補から、ヒーローとデート場所に合うベスト 3 人（k 配列）をおまかせ選出 */
+/** マッチ候補から、ヒーロー・デート場所・シナジーに合うベスト 3 人（k 配列）をおまかせ選出 */
 export function autoParty(pool, opts = {}) {
-  const clean = pool.filter((c) => !c.filler);
-  const ranked = [...clean]
-    .map((c) => ({ c, v: charValue(c.id, c.sup, opts) }))
-    .sort((a, b) => b.v - a.v);
-
-  const chosen = [];
+  const clean = [];
   const usedIds = new Set();
-  for (const x of ranked) {
-    if (chosen.length >= RULES.partySize) break;
-    if (usedIds.has(x.c.id)) continue;
-    usedIds.add(x.c.id);
-    chosen.push(x.c.k);
+  for (const c of pool) {
+    if (c.filler || usedIds.has(c.id)) continue;
+    usedIds.add(c.id);
+    clean.push(c);
   }
-  return chosen;
+  if (clean.length <= RULES.partySize) return clean.map((c) => c.k);
+
+  // 候補は最大 6〜12 人程度なので、上位 10 人から全 3 人組を比較してベストシナジーを選ぶ
+  const ranked = clean
+    .map((c) => ({ c, v: charValue(c.id, c.sup, opts) }))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 10);
+
+  let bestKeys = ranked.slice(0, RULES.partySize).map((x) => x.c.k);
+  let bestScore = -Infinity;
+  for (let i = 0; i < ranked.length; i++) {
+    for (let j = i + 1; j < ranked.length; j++) {
+      for (let k = j + 1; k < ranked.length; k++) {
+        const trio = [ranked[i].c, ranked[j].c, ranked[k].c];
+        const sc = ranked[i].v + ranked[j].v + ranked[k].v + trioSynergyScore(trio, opts);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestKeys = trio.map((c) => c.k);
+        }
+      }
+    }
+  }
+  return bestKeys;
 }
 
 /** 選んだ k 配列から 3 人パーティを構築（足りなければ新人タロウで補充） */
@@ -81,8 +156,8 @@ export function buildParty(pool, keys, size = RULES.partySize) {
   return party;
 }
 
-/** このデート場所・ヒーロー下での実効ステータス（選出画面プレビュー用） */
-export function effectiveStats(id, sup, { heroTag = null, spotId = null } = {}) {
+/** このデート場所・ヒーロー・パーティ相性下での実効ステータス（選出画面プレビュー用） */
+export function effectiveStats(id, sup, { heroTag = null, spotId = null, comboId = null } = {}) {
   const s = cardStats(id, sup);
   let atk = s.atk;
   let hp = s.hp;
@@ -107,6 +182,9 @@ export function effectiveStats(id, sup, { heroTag = null, spotId = null } = {}) 
     else if (r.op === 'allAtk') { atk += r.atk; }
     else if (r.op === 'startGuardAll') { guard = true; }
   }
+  if (comboId === 'trio') atk += RULES.trioAtk;
+  else if (comboId === 'rainbow') hp += RULES.rainbowHp;
+
   return { ...s, atk, hp, baseAtk: s.atk, baseHp: s.hp, guard, heroMatch, spotMatch };
 }
 
