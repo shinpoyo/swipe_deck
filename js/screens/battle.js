@@ -1,22 +1,17 @@
-// 4人パーティ（ヒーロー応援枠＋3人デートメンバー）シンプル対戦画面
-// 自分のターン：行動できる味方1人をタップ → ねらう相手1人をタップ！
-// 試合中1回だけ、下のヒーローバーから「★ 必殺アピール」をいつでも発動できる。
+// 4人パーティ（リーダー応援枠＋3人デートメンバー）オートバトル画面
+// 通常行動は AI がシナジーを活かして自動進行！
+// 試合中 1 回の「★ 必殺アピール」だけ、好きなタイミングで押せる（演出中でも予約OK）。
 
-import { HERO_MAP, SPOT_MAP, TAGS, SKILLS } from '../rules.js';
+import { HERO_MAP, SPOT_MAP, TAGS } from '../rules.js';
 import { cpuParty, cpuLeader } from '../cpus.js';
 import {
   createBattle,
-  canAct,
-  actableSlots,
-  legalTargets,
-  previewDamage,
   actUnit,
   useHeroSp,
   surrender,
   snapUnit,
 } from '../engine.js';
 import { chooseMove } from '../ai.js';
-import { shortText } from '../text.js';
 import { photoHTML } from '../art.js';
 import { battleMemberTile } from '../ui/cardview.js';
 import { showCardDetail } from '../ui/detail.js';
@@ -50,11 +45,15 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     first: 0, // プレイヤー先行で気持ちよく開始
   });
   let vm = vmFrom(st);
-  let phase = 'intro'; // intro | me | cpu | over
-  let busy = true;
-  let selSlot = null; // 選択中の味方スロット (0|1|2)
+  let phase = 'intro'; // intro | auto | over
+  let actingSide = null;
+  let actingSlot = null;
+  let spQueued = false;
+  let spWake = null;
   let alive = true;
   let surrendered = false;
+  let pauseCount = 0;
+  let pauseWaiters = [];
 
   const myMatchCount = st.players[0].units.filter((u) => u.heroMatch).length;
   const myCombo = st.players[0].combo;
@@ -89,7 +88,13 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
       <div class="party-row me" data-row="0"></div>
     </div>
 
-    <div class="bt-sel-v3" data-sel></div>
+    <div class="bt-sel-v3">
+      <div class="bt-hint-bar auto-bar">
+        <span class="auto-pill">AUTO</span>
+        <p data-log>デート対決スタート！</p>
+        <button class="speed-btn" type="button" data-act="speed" aria-label="対戦スピード切替">1x</button>
+      </div>
+    </div>
 
     <footer class="hero-bar" style="--hc:${hero.color};--tc:${heroTag?.color || '#ff3b6b'}">
       <div class="hb-face" data-act="hero-info" role="button" tabindex="0">
@@ -110,7 +115,51 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
 
   const Q = (s) => root.querySelector(s);
   const fx = Q('[data-fx]');
+  const logEl = Q('[data-log]');
   const P = (i) => vm.players[i];
+
+  // ------------------------------------------------------------ ポーズ管理（シート閲覧中は自動一時停止）
+
+  function waitIfPaused() {
+    if (pauseCount <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      pauseWaiters.push(resolve);
+    });
+  }
+
+  function resumeCheck() {
+    if (pauseCount > 0) return;
+    const list = pauseWaiters;
+    pauseWaiters = [];
+    for (const r of list) r();
+  }
+
+  function trackSheet(sh) {
+    if (!sh?.closed) return sh;
+    pauseCount++;
+    sh.closed.finally(() => {
+      pauseCount = Math.max(0, pauseCount - 1);
+      resumeCheck();
+    });
+    return sh;
+  }
+
+  /** 必殺予約が入ったら即座に切り上げられるウェイト */
+  function waitWithSpCheck(ms) {
+    if (spQueued && !st.players[0].spUsed) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finishWait = () => {
+        if (done) return;
+        done = true;
+        if (spWake === finishWait) spWake = null;
+        clearTimeout(tid);
+        resolve();
+      };
+      spWake = finishWait;
+      const tid = setTimeout(finishWait, dur(ms));
+    });
+  }
 
   // ------------------------------------------------------------ 描画
 
@@ -118,31 +167,19 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     return root.querySelector(`.bm-tile[data-p="${p}"][data-slot="${slot}"]`);
   }
 
-  function renderRows() {
-    const canMe = phase === 'me' && !busy;
-    const legal = canMe && selSlot !== null ? legalTargets(st, 0, selSlot) : [];
-    const selUnit = selSlot !== null ? st.players[0].units[selSlot] : null;
-    const isAoe = !!(selUnit && selUnit.skill.op === 'sweep');
-    const ignoresGuard = !!(selUnit && (selUnit.skill.op === 'snipe' || (selUnit.synergy?.op === 'withGuardBonus' && st.players[0].units.some((a) => a.alive && a.guard))));
+  function setLog(text) {
+    if (logEl) logEl.textContent = text;
+  }
 
-    // 相手 3 人
+  function renderRows() {
     Q('[data-row="1"]').innerHTML = SLOTS.map((slot) => {
       const u = P(1).units[slot];
-      const targetable = canMe && legal.includes(slot);
-      let dmgHint = null;
-      if (targetable && selUnit) {
-        const rawDmg = previewDamage(st, 0, selUnit, st.players[1].units[slot]);
-        const eff = u.guard && !ignoresGuard ? Math.max(1, Math.ceil(rawDmg / 2)) : rawDmg;
-        dmgHint = eff;
-      }
-      return battleMemberTile(u, { targetable, aoeTarget: targetable && isAoe, dmgHint });
+      return battleMemberTile(u, { selected: actingSide === 1 && actingSlot === slot });
     }).join('');
 
-    // 自分 3 人
     Q('[data-row="0"]').innerHTML = SLOTS.map((slot) => {
       const u = P(0).units[slot];
-      const actOk = canMe && canAct(st, 0, slot);
-      return battleMemberTile(u, { canAct: actOk, selected: selSlot === slot });
+      return battleMemberTile(u, { selected: actingSide === 0 && actingSlot === slot });
     }).join('');
   }
 
@@ -155,54 +192,32 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     opSp.classList.toggle('used', P(1).spUsed);
     opSp.innerHTML = P(1).spUsed ? '<span>必殺 使用済</span>' : `<span>★ ${esc(cpu.sp.name)}</span>`;
 
-    const spBtn = Q('[data-act="hero-sp"]');
-    const canSp = phase === 'me' && !busy && !P(0).spUsed;
-    spBtn.disabled = !canSp;
-    spBtn.classList.toggle('used', P(0).spUsed);
-    spBtn.classList.toggle('ready', canSp);
-    spBtn.innerHTML = P(0).spUsed
-      ? `${ICON.check}<span><b>使用済</b><small>必殺</small></span>`
-      : `${ICON.star}<span><b>必殺！</b><small>${esc(hero.sp.name)}</small></span>`;
-  }
+    const speedBtn = Q('[data-act="speed"]');
+    const fast = !!app.s.settings.fast;
+    speedBtn.textContent = fast ? '2x' : '1x';
+    speedBtn.classList.toggle('on', fast);
+    speedBtn.setAttribute('aria-pressed', fast ? 'true' : 'false');
 
-  function renderPrompt(customLog = null) {
-    const box = Q('[data-sel]');
-    if (customLog) {
-      box.innerHTML = `<div class="bt-hint-bar log-mode"><p>${esc(customLog)}</p></div>`;
-      return;
-    }
-    if (phase === 'me' && !busy) {
-      if (selSlot !== null) {
-        const u = st.players[0].units[selSlot];
-        const sk = SKILLS[u.skill.op] || SKILLS.strike;
-        const aoe = u.skill.op === 'sweep';
-        const ignoreG = u.skill.op === 'snipe' || (u.synergy?.op === 'withGuardBonus' && st.players[0].units.some((a) => a.alive && a.guard));
-        const hasGuard = legalTargets(st, 0, selSlot).every((s) => st.players[1].units[s].guard) && !ignoreG && !aoe;
-        box.innerHTML = `<div class="bt-hint-bar picked" style="--tc:${TAGS[u.tag]?.color || '#ff3b6b'}">
-          <div class="bh-tx">
-            <b>${TAGS[u.tag]?.emoji || ''}${esc(u.name)} <small>${esc(sk.badge)}</small></b>
-            <span>${esc(shortText(u.id, u.sup))}</span>
-          </div>
-          ${aoe
-            ? '<button class="btn primary sm" type="button" data-act="fire-aoe">全員へアピール！</button>'
-            : `<span class="bh-cta">${hasGuard ? '🛡️ガード中の相手をタップ' : 'ねらう相手をタップ！'}</span>`}
-        </div>`;
-      } else {
-        box.innerHTML = '<div class="bt-hint-bar"><p><b>あなたのターン！</b> 下の 3 人から行動するメンバーをタップ</p></div>';
-      }
-      return;
-    }
-    if (phase === 'cpu') {
-      box.innerHTML = `<div class="bt-hint-bar"><p>${esc(cpu.name)}が考え中…</p></div>`;
+    const spBtn = Q('[data-act="hero-sp"]');
+    const used = P(0).spUsed || st.players[0].spUsed;
+    const canTapSp = phase === 'auto' && !used;
+    spBtn.disabled = !canTapSp;
+    spBtn.classList.toggle('used', used);
+    spBtn.classList.toggle('ready', canTapSp && !spQueued);
+    spBtn.classList.toggle('queued', canTapSp && spQueued);
+    if (used) {
+      spBtn.innerHTML = `${ICON.check}<span><b>使用済</b><small>必殺</small></span>`;
+    } else if (spQueued) {
+      spBtn.innerHTML = `${ICON.star}<span><b>発動予約！</b><small>次の番で発動</small></span>`;
     } else {
-      box.innerHTML = '<div class="bt-hint-bar"><p>デート対決スタート！</p></div>';
+      spBtn.innerHTML = `${ICON.star}<span><b>必殺！</b><small>${esc(hero.sp.name)}</small></span>`;
     }
   }
 
   function renderAll(customLog = null) {
     renderRows();
     renderBars();
-    renderPrompt(customLog);
+    if (customLog) setLog(customLog);
   }
 
   let sayTimer = 0;
@@ -295,14 +310,14 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         P(e.p).spUsed = true;
         renderBars();
         sfx('super');
-        renderPrompt(`★ ${e.hero}の必殺「${e.name}」！`);
+        setLog(`★ ${e.hero}の必殺「${e.name}」！`);
         const rr = root.getBoundingClientRect();
         burst(fx, rr.width / 2, rr.height * (e.p === 0 ? 0.65 : 0.32), { n: 22, spread: rr.width * 0.6, life: 900 });
         await banner(`★ ${esc(e.hero)}：${esc(e.name)}！`, esc(e.desc), e.p === 0 ? 'me' : 'op');
         break;
       }
       case 'act': {
-        renderPrompt(`${e.name}のアピール！`);
+        setLog(`${e.name}のアピール！`);
         await lunge(e.p, e.slot, 1 - e.p, e.target, e.aoe);
         break;
       }
@@ -380,7 +395,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         sfx('chain', c);
         const text = c >= 2 ? `${e.label} ×${c}` : e.label;
         const cls = c >= 3 ? 'tag chain hi' : 'tag chain';
-        renderPrompt(`${e.name}：${text}`);
+        setLog(`${e.name}：${text}`);
         popupOn(elm, esc(text), cls);
         if (c >= 3 && elm && !motion.reduce) {
           const pt = centerOf(elm, root);
@@ -392,7 +407,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
       case 'comboTick': {
         const row = Q(`[data-row="${e.p}"]`);
         sfx('chain', 2);
-        renderPrompt(e.label);
+        setLog(e.label);
         popupOn(row, esc(e.label), 'tag chain');
         await wait(220);
         break;
@@ -427,7 +442,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
       case 'spotTick': {
         const strip = Q('.bt-spot-strip');
         flash(strip, 'glow');
-        renderPrompt(e.label);
+        setLog(e.label);
         popupOn(strip, esc(e.label), 'tag gold');
         await wait(240);
         break;
@@ -458,66 +473,125 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     renderAll();
   }
 
-  // ------------------------------------------------------------ 進行
+  // ------------------------------------------------------------ オートバトル進行
 
-  function enterMyTurn() {
-    phase = 'me';
-    busy = false;
-    // 行動できる味方が 1 人だけなら自動選択してさらに時短！
-    const avail = actableSlots(st, 0);
-    selSlot = avail.length === 1 ? avail[0] : null;
-    renderAll();
-  }
-
-  async function doMyAct(slot, targetSlot) {
-    if (phase !== 'me' || busy) return;
-    busy = true;
-    selSlot = null;
-    renderAll();
-    await runEvents(() => actUnit(st, 0, slot, targetSlot));
-    if (!alive) return;
-    if (st.winner !== null) return finish();
-    await cpuTurn();
-  }
-
-  async function doMyHeroSp() {
-    if (phase !== 'me' || busy || st.players[0].spUsed) return;
-    busy = true;
-    renderAll();
+  async function fireQueuedSp() {
+    if (!spQueued || st.players[0].spUsed || st.active !== 0 || st.winner !== null) return false;
+    spQueued = false;
+    renderBars();
     await runEvents(() => useHeroSp(st, 0));
-    if (!alive) return;
-    if (st.winner !== null) return finish();
-    busy = false;
-    renderAll();
+    return true;
   }
 
-  async function cpuTurn() {
-    phase = 'cpu';
-    busy = true;
-    selSlot = null;
-    renderAll();
-    await wait(380);
-    if (!alive) return;
-    const mv = chooseMove(st, 1, cpu.level);
-    if (mv.useSp) {
-      await runEvents(() => useHeroSp(st, 1));
-      if (!alive) return;
-      if (st.winner !== null) return finish();
-      await wait(240);
+  async function runAutoLoop() {
+    phase = 'auto';
+    renderAll('オート進行中！好きなタイミングで★必殺をタップ');
+
+    while (alive && phase === 'auto' && st.winner === null) {
+      await waitIfPaused();
+      if (!alive || phase !== 'auto' || st.winner !== null) break;
+
+      const pi = st.active;
+      if (pi === 0) {
+        if (await fireQueuedSp()) {
+          if (!alive || st.winner !== null) break;
+          await wait(220);
+          await waitIfPaused();
+          if (!alive || phase !== 'auto' || st.winner !== null) break;
+        }
+
+        await waitWithSpCheck(320);
+        await waitIfPaused();
+        if (!alive || phase !== 'auto' || st.winner !== null) break;
+
+        if (await fireQueuedSp()) {
+          if (!alive || st.winner !== null) break;
+          await wait(220);
+          await waitIfPaused();
+          if (!alive || phase !== 'auto' || st.winner !== null) break;
+        }
+
+        const mv = chooseMove(st, 0, 'hard', Math.random, { allowSp: false });
+        if (mv.slot === null || mv.target === null) break;
+
+        actingSide = 0;
+        actingSlot = mv.slot;
+        renderRows();
+        const actor = st.players[0].units[mv.slot];
+        setLog(`あなた：${actor.name}のアピール！`);
+        await wait(190);
+        if (!alive || phase !== 'auto') break;
+
+        await runEvents(() => actUnit(st, 0, mv.slot, mv.target));
+        actingSide = null;
+        actingSlot = null;
+        renderRows();
+      } else {
+        setLog(`${cpu.name}のターン…`);
+        await wait(320);
+        await waitIfPaused();
+        if (!alive || phase !== 'auto' || st.winner !== null) break;
+
+        const mv = chooseMove(st, 1, cpu.level);
+        if (mv.useSp) {
+          await runEvents(() => useHeroSp(st, 1));
+          if (!alive || st.winner !== null) break;
+          await wait(220);
+          await waitIfPaused();
+          if (!alive || phase !== 'auto' || st.winner !== null) break;
+        }
+        if (mv.slot !== null && mv.target !== null) {
+          actingSide = 1;
+          actingSlot = mv.slot;
+          renderRows();
+          const actor = st.players[1].units[mv.slot];
+          setLog(`${cpu.name}：${actor.name}のアピール！`);
+          await wait(170);
+          if (!alive || phase !== 'auto') break;
+
+          await runEvents(() => actUnit(st, 1, mv.slot, mv.target));
+          actingSide = null;
+          actingSlot = null;
+          renderRows();
+        }
+      }
+
+      if (!alive || st.winner !== null) break;
+      await wait(170);
     }
-    if (mv.slot !== null && mv.target !== null) {
-      await runEvents(() => actUnit(st, 1, mv.slot, mv.target));
-      if (!alive) return;
-      if (st.winner !== null) return finish();
+
+    if (alive && st.winner !== null && phase !== 'over') {
+      await finish();
     }
-    enterMyTurn();
+  }
+
+  function toggleSpQueue() {
+    if (phase !== 'auto' || st.players[0].spUsed) return;
+    spQueued = !spQueued;
+    sfx(spQueued ? 'select' : 'tap');
+    renderBars();
+    if (spQueued) {
+      setLog(`★ ${hero.name}の必殺を予約！次の自分の番で発動`);
+      if (spWake) spWake();
+    } else {
+      setLog('必殺の予約をキャンセルしました');
+    }
+  }
+
+  function toggleSpeed() {
+    app.s.settings.fast = !app.s.settings.fast;
+    app.applySettings();
+    app.save();
+    sfx('tap');
+    renderBars();
   }
 
   async function finish() {
     if (phase === 'over') return;
     phase = 'over';
-    busy = true;
-    selSlot = null;
+    spQueued = false;
+    actingSide = null;
+    actingSlot = null;
     renderAll();
     const w = st.winner;
     if (!alive) return;
@@ -547,15 +621,15 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
   // ------------------------------------------------------------ シート・メニュー
 
   function showSpotSheet() {
-    openSheet(`<div class="spot-detail" style="--sc:${spot.color}">
+    return trackSheet(openSheet(`<div class="spot-detail" style="--sc:${spot.color}">
       <div class="sd-head"><span class="sd-em">${spot.emoji}</span><div><h2>${esc(spot.name)}</h2><p>${esc(spot.desc)}</p></div></div>
       <p class="muted small">今日のデート場所の効果は、試合開始時または毎ラウンド終了時に両陣営へ適用されます。</p>
       <button class="btn primary wide" type="button" data-x>とじる</button>
-    </div>`, { label: spot.name });
+    </div>`, { label: spot.name }));
   }
 
   function showHeroSheet() {
-    openSheet(`<div class="spot-detail" style="--sc:${hero.color}">
+    return trackSheet(openSheet(`<div class="spot-detail" style="--sc:${hero.color}">
       <div class="sd-head">
         <div class="hb-face lg">${photoHTML(hero.art, { eager: true })}</div>
         <div><h2>${esc(hero.name)}（リーダー）</h2><p>${esc(hero.passive)}</p></div>
@@ -565,33 +639,32 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         <b>${esc(hero.sp.name)}</b>
         <p>${esc(hero.sp.desc)}</p>
       </div>
-      <p class="muted small">必殺アピールは自分のターン中、通常メンバーの行動とは別枠でいつでも使えます。</p>
+      <p class="muted small">オート進行中でもいつでもボタンを押して発動予約できます。次の自分のターン頭に最優先で発動します。</p>
       <button class="btn primary wide" type="button" data-x>とじる</button>
-    </div>`, { label: hero.name });
+    </div>`, { label: hero.name }));
   }
 
   function showRules() {
-    return openSheet(`<h2>デート対決のルール（超シンプル！）</h2>
+    return trackSheet(openSheet(`<h2>オートデート対決のルール</h2>
       <div class="howto">
         <p><b>相手の 3 人のハートを全員 0</b> にしたら勝ち！</p>
-        <p>自分のターンにやることは <b>「下の 3 人から 1 人タップ → ねらう相手を 1 人タップ」</b> だけ！</p>
-        <p>行動したメンバーは次のターンだけ<b>休憩中</b>になります（残り 1 人になったら連続行動OK）。</p>
-        <p><b>🛡️ガード</b>中の相手がいるときは、その人を優先してねらいます（ダメージ半減）。<b>貫通</b>スキルなら無視できます。</p>
-        <p>下のリーダーバーにある <b>★ 必殺アピール</b> は試合中 1 回だけ、自分のターンにいつでも追加発動できます！</p>
+        <p>バトルは<b>オート進行</b>！あなたが選んだ 3 人が、掛け合いシナジーを活かして自動でアピールします。</p>
+        <p>下のリーダーバーにある <b>★ 必殺アピール</b> は試合中 1 回だけ、好きなタイミングでタップ可能！演出中に押しても予約され、次の自分の番で最優先発動します。</p>
+        <p>メンバーをタップすると進行を一時停止して詳しいスキル・連携を確認できます。右の <b>1x / 2x</b> で再生スピードも切替OK！</p>
       </div>
-      <button class="btn primary wide" type="button" data-x>わかった</button>`, { label: '対戦のルール' });
+      <button class="btn primary wide" type="button" data-x>わかった</button>`, { label: '対戦のルール' }));
   }
 
   function openMenu() {
     const s = app.s.settings;
     const render = () => `<h2>メニュー</h2>
       <div class="menu-list">
-        <button class="btn wide" type="button" data-m="fast">${ICON.fast}対戦のはやさ：${s.fast ? 'はやい' : 'ふつう'}</button>
+        <button class="btn wide" type="button" data-m="fast">${ICON.fast}対戦のはやさ：${s.fast ? '2x（はやい）' : '1x（ふつう）'}</button>
         <button class="btn wide" type="button" data-m="sound">${s.sound ? ICON.soundOn : ICON.soundOff}効果音：${s.sound ? 'あり' : 'なし'}</button>
         <button class="btn wide" type="button" data-m="rules">${ICON.question}対戦のルール</button>
         <button class="btn danger wide" type="button" data-m="give"${phase === 'over' ? ' disabled' : ''}>${ICON.flag}こうさんする</button>
       </div>`;
-    const sh = openSheet(render(), { label: 'メニュー' });
+    const sh = trackSheet(openSheet(render(), { label: 'メニュー' }));
     sh.el.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-m]');
       if (!b) return;
@@ -600,6 +673,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         s[m] = !s[m];
         app.applySettings();
         app.save();
+        renderBars();
         sh.body.innerHTML = render();
       } else if (m === 'rules') {
         showRules();
@@ -609,7 +683,6 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         await sh.close();
         if (phase === 'over') return;
         surrendered = true;
-        busy = true;
         if (alive) await runEvents(() => surrender(st, 0));
         finish();
       }
@@ -618,23 +691,6 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
 
   // ------------------------------------------------------------ 入力
 
-  let lpTimer = 0;
-  let lpFired = false;
-  root.addEventListener('pointerdown', (e) => {
-    const t = e.target.closest('.bm-tile');
-    if (!t) return;
-    clearTimeout(lpTimer);
-    lpFired = false;
-    lpTimer = setTimeout(() => {
-      const u = P(+t.dataset.p).units[+t.dataset.slot];
-      if (u) {
-        lpFired = true;
-        showCardDetail(u.id, u.sup, { unit: u });
-      }
-    }, 520);
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) root.addEventListener(ev, () => clearTimeout(lpTimer));
-
   root.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
     if (a) {
@@ -642,50 +698,19 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
       if (act === 'menu') { sfx('tap'); openMenu(); }
       else if (act === 'spot-info') { sfx('tap'); showSpotSheet(); }
       else if (act === 'hero-info') { sfx('tap'); showHeroSheet(); }
-      else if (act === 'hero-sp') { doMyHeroSp(); }
-      else if (act === 'fire-aoe' && selSlot !== null) {
-        const tgts = legalTargets(st, 0, selSlot);
-        if (tgts.length) doMyAct(selSlot, tgts[0]);
-      }
+      else if (act === 'hero-sp') { toggleSpQueue(); }
+      else if (act === 'speed') { toggleSpeed(); }
       return;
     }
 
     const tile = e.target.closest('.bm-tile');
     if (tile) {
-      if (lpFired) { lpFired = false; return; }
       const p = +tile.dataset.p;
       const slot = +tile.dataset.slot;
       const u = P(p).units[slot];
       if (!u) return;
-
-      if (p === 0 && phase === 'me' && !busy) {
-        if (canAct(st, 0, slot)) {
-          selSlot = selSlot === slot ? null : slot;
-          if (selSlot !== null) sfx('select');
-          else sfx('tap');
-          renderAll();
-        } else {
-          sfx('tap');
-          showCardDetail(u.id, u.sup, { unit: u });
-        }
-        return;
-      }
-
-      if (p === 1 && phase === 'me' && !busy && selSlot !== null) {
-        const tgts = legalTargets(st, 0, selSlot);
-        if (tgts.includes(slot)) {
-          doMyAct(selSlot, slot);
-          return;
-        }
-        if (u.alive) {
-          sfx('error');
-          renderPrompt('🛡️ ガード中の相手を先にねらおう！');
-          return;
-        }
-      }
-
       sfx('tap');
-      showCardDetail(u.id, u.sup, { unit: u });
+      trackSheet(showCardDetail(u.id, u.sup, { unit: u }));
       return;
     }
 
@@ -712,13 +737,16 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     const sub = myCombo ? `${spot.desc} ／ ${myCombo.badge}発動！` : spot.desc;
     await banner(`${spot.emoji} ${esc(spot.name)}`, esc(sub), 'me');
     if (!alive) return;
-    enterMyTurn();
+    runAutoLoop();
   })();
 
   return {
     unmount() {
       alive = false;
       clearTimeout(sayTimer);
+      if (spWake) spWake();
+      pauseCount = 0;
+      resumeCheck();
     },
   };
 }
