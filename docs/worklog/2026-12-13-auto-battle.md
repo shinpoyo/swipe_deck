@@ -1,7 +1,8 @@
 # バトルのオートバトル化（必殺手動＋予約・1x/2x倍速）
 
 ## 依頼
-「バトルはオートバトルにしたい」（2026-12-13）
+「バトルはオートバトルにしたい」
+「タイトルからデート対決選ぶの意味ないから消して」（2026-12-13）
 
 ## やったこと
 - **対戦画面をオートバトルに改修**（[js/screens/battle.js](../../js/screens/battle.js)）
@@ -12,7 +13,8 @@
 - **AI の拡張**（[js/ai.js](../../js/ai.js)）
   - `chooseMove` に `{ allowSp: false }` オプションを追加し、味方オート行動時に必殺を勝手に切らないようにした
   - ガード連携・アンコール連撃（休憩なし）を活かす評価を加えた
-- **スタイル・あそびかた・テストを更新**（[style.css](../../style.css)、[js/screens/help.js](../../js/screens/help.js)、[tests/draft_deck_ai.test.mjs](../../tests/draft_deck_ai.test.mjs)）
+- **スタイル・あそびかた・タイトル・テストを更新**（[style.css](../../style.css)、[js/screens/help.js](../../js/screens/help.js)、[js/screens/title.js](../../js/screens/title.js)、[js/screens/result.js](../../js/screens/result.js)、[tests/draft_deck_ai.test.mjs](../../tests/draft_deck_ai.test.mjs)）
+  - タイトル画面から不要な「デート対決（CPU）」ボタンを削除し、スワイプと 5 人抜きに整理（保存チーム・いまの候補からの対戦は下の「マッチ候補」から利用可能）
 
 ## 確かめたこと
 - ユニットテスト（`node --test tests/*.test.mjs`）：16 件すべて通過（`allowSp: false` の AI テストを追加）

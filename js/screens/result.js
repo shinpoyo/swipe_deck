@@ -152,7 +152,7 @@ export default function resultScreen(root, r, app) {
         app.s.current = { name: partyName(d.heroId), heroId: d.heroId, pool: d.pool, lastParty: d.lastParty || [], fresh: [] };
         app.save();
         b.disabled = true;
-        toast('「いまの候補」にしました。デート対決で使えます');
+        toast('「いまの候補」にしました。「マッチ候補」から対戦できます');
         break;
       }
       default: break;
