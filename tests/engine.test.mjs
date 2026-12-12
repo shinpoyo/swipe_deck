@@ -184,3 +184,130 @@ test('全 10 種のデート場所と全 35 キャラがエラーなく動作し
   assert.equal(aliveUnits(stEnd, 0).length, RULES.partySize);
   assert.ok(CARD_MAP[mvp.id]);
 });
+
+test('パーティ相性：🔥同趣味トリオ（魅力+2）と🌈3色編成（HP+3＆毎ラウンドHP+1）', () => {
+  // トリオ（全員 cafe）
+  const stTrio = createBattle({
+    parties: [party(['slime', 'pebble', 'fairy']), party(['goblin', 'bat', 'chick'])],
+    heroes: [HERO_MAP.hero_night, HERO_MAP.hero_elite], // リーダー不一致で純粋にトリオ効果を確認
+    spotId: 'amusement', // ステータス変化なし（ガードのみ）
+    first: 0,
+  });
+  assert.equal(stTrio.players[0].combo?.id, 'trio');
+  assert.equal(stTrio.players[0].units[0].atk, 4 + RULES.trioAtk);
+  assert.equal(stTrio.players[1].combo?.id, 'rainbow');
+  assert.equal(stTrio.players[1].units[0].maxHp, 13 + RULES.rainbowHp);
+
+  // ラウンド終了時に3色編成の毎ラウンド回復が発動する
+  stTrio.players[1].units[0].hp -= 3;
+  actUnit(stTrio, 0, 0, 1);
+  const hpBefore = stTrio.players[1].units[0].hp;
+  const evs = actUnit(stTrio, 1, 0, 0);
+  assert.ok(evs.some((e) => e.t === 'comboTick' && e.p === 1));
+  assert.equal(stTrio.players[1].units[0].hp, hpBefore + RULES.rainbowHeal);
+});
+
+test('回復連鎖：ミオ回復 → ほのか魅力+1 ＆ コハル全員魅力+1 ＆ カエデ満タン変換', () => {
+  const st = createBattle({
+    parties: [party(['fairy', 'slime', 'mushroom']), party(['pebble', 'bear', 'golem'])],
+    heroes: [HERO_MAP.hero_elite, HERO_MAP.hero_elite],
+    spotId: 'amusement',
+    first: 0,
+  });
+  st.players[0].units[1].hp -= 4; // ほのかを少し減らす
+  const atkBefore = st.players[0].units.map((u) => u.atk);
+  const evs = actUnit(st, 0, 0, 0); // ミオ行動 → 回復 → ほのか+1 ＆ コハル全員+1
+  const syns = evs.filter((e) => e.t === 'synergy');
+  assert.ok(syns.length >= 2, '複数の掛け合い連鎖が発火する');
+  assert.equal(syns[0].chain, 1);
+  assert.equal(syns[1].chain, 2);
+  assert.equal(st.players[0].units[1].atk, atkBefore[1] + 2, 'ほのかは自己+1とコハル+1で計+2');
+  assert.equal(st.players[0].units[0].atk, atkBefore[0] + 1, 'ミオもコハル連鎖で+1');
+
+  // カエデ：満タンの味方を回復すると魅力+1に変換される
+  const st2 = createBattle({
+    parties: [party(['alchemist', 'goblin', 'swordsman']), party(['pebble', 'bear', 'golem'])],
+    heroes: [HERO_MAP.hero_night, HERO_MAP.hero_night],
+    spotId: 'amusement',
+    first: 0,
+  });
+  const atkG = st2.players[0].units[1].atk;
+  actUnit(st2, 0, 0, 0); // 全員満タンのまま回復 → スイーツ変換で魅力+1
+  assert.equal(st2.players[0].units[1].atk, atkG + 1);
+});
+
+test('沼らせ×倍増連鎖：ルナ沼らせ → カノン強化＆リサ全体2倍アピール', () => {
+  const st = createBattle({
+    parties: [party(['bat', 'ghost', 'mermaid']), party(['pebble', 'bear', 'golem'])],
+    heroes: [HERO_MAP.hero_elite, HERO_MAP.hero_elite],
+    spotId: 'amusement',
+    first: 0,
+  });
+  st.players[1].units.forEach((u) => { u.guard = false; });
+  const canonAtk0 = st.players[0].units[1].atk;
+  actUnit(st, 0, 0, 0); // ルナが slot 0 を沼らせ → ルナ+1＆カノン+1
+  assert.equal(st.players[1].units[0].debuff, 2);
+  assert.equal(st.players[0].units[1].atk, canonAtk0 + 1);
+
+  actUnit(st, 1, 1, 0); // 相手のターン（slot 0 は動かさず沼らせ維持）
+  const lisa = st.players[0].units[2];
+  const dmgDebuffed = previewDamage(st, 0, lisa, st.players[1].units[0]);
+  const dmgNormal = previewDamage(st, 0, lisa, st.players[1].units[1]);
+  assert.equal(dmgDebuffed, dmgNormal * 2, 'リサは沼らせ中の相手に2倍ダメージ');
+});
+
+test('追撃・コピー・ガード連携・アンコール連撃・スキル底上げが正しく動く', () => {
+  // 同趣味追撃（リク→ソラ追撃）
+  const stFollow = createBattle({
+    parties: [party(['goblin', 'wolf', 'bear']), party(['pebble', 'slime', 'golem'])],
+    heroes: [HERO_MAP.hero_elite, HERO_MAP.hero_elite],
+    spotId: 'sky_deck',
+    first: 0,
+  });
+  const hp0 = stFollow.players[1].units[0].hp;
+  const evF = actUnit(stFollow, 0, 0, 0);
+  assert.ok(evF.some((e) => e.t === 'synergy' && e.slot === 1), 'ソラが自動追撃する');
+  assert.ok(stFollow.players[1].units[0].hp < hp0 - stFollow.players[0].units[0].atk, '追撃ダメージが加算されている');
+
+  // エマの魅力コピー
+  const stCopy = createBattle({
+    parties: [party(['bee', 'lion', 'fairy']), party(['pebble', 'slime', 'golem'])],
+    heroes: [HERO_MAP.hero_night, HERO_MAP.hero_night],
+    spotId: 'sky_deck',
+    first: 0,
+  });
+  stCopy.players[0].units[1].atk = 15;
+  const emma = stCopy.players[0].units[0];
+  assert.ok(previewDamage(stCopy, 0, emma) >= 15, 'エマは味方最大魅力(15)をコピーする');
+
+  // キョウコのアンコール連撃（ダウン時休憩しない＆魅力+1）
+  const stEncore = createBattle({
+    parties: [party(['swordmaster', 'goblin', 'fairy']), party(['slime', 'pebble', 'bear'])],
+    heroes: [HERO_MAP.hero_night, HERO_MAP.hero_night],
+    spotId: 'sky_deck',
+    first: 0,
+  });
+  stEncore.players[1].units[0].hp = 3;
+  const kAtk = stEncore.players[0].units[0].atk;
+  actUnit(stEncore, 0, 0, 0);
+  assert.equal(stEncore.players[1].units[0].alive, false);
+  assert.equal(stEncore.players[0].units[0].rest, false, 'ダウンさせたので休憩しない');
+  assert.equal(stEncore.players[0].units[0].atk, kAtk + 1, '魅力も+1');
+
+  // ユウキ（スキル底上げ+1）＋リョウ（味方ガードで+3＆ガード無視）＋ハヤト（ガード被弾で全員+2）
+  const stElite = createBattle({
+    parties: [party(['phoenix', 'knight', 'soldier']), party(['pebble', 'goblin', 'bear'])],
+    heroes: [HERO_MAP.hero_cafe, HERO_MAP.hero_cafe],
+    spotId: 'sky_deck',
+    first: 0,
+  });
+  stElite.players[0].units[1].guard = true; // ハヤトにガード
+  stElite.players[1].units[0].guard = true; // 相手にもガード
+  // リョウは味方にガードがいるのでガード無視で全員狙える＆+3
+  assert.deepEqual(legalTargets(stElite, 0, 2), [0, 1, 2]);
+  // 相手がハヤトを殴るとガード被弾で味方全員の魅力+2
+  stElite.active = 1;
+  const ryoAtk0 = stElite.players[0].units[2].atk;
+  actUnit(stElite, 1, 1, 1);
+  assert.equal(stElite.players[0].units[2].atk, ryoAtk0 + 2);
+});

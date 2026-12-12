@@ -14,7 +14,9 @@ function evalState(st, pi) {
   const opAtk = op.reduce((a, u) => a + u.atk - u.debuff * 0.5, 0);
   const myGuard = my.filter((u) => u.guard).length;
   const opGuard = op.filter((u) => u.guard).length;
-  return (my.length - op.length) * 28 + (myHp - opHp) * 2.2 + (myAtk - opAtk) * 2.0 + (myGuard - opGuard) * 4;
+  const hasDebuffPayoff = my.some((u) => u.synergy?.op === 'debuffMult' || u.synergy?.op === 'perDebuffAtk');
+  const opDebuff = hasDebuffPayoff ? op.reduce((a, u) => a + (u.debuff > 0 ? 4 : 0), 0) : 0;
+  return (my.length - op.length) * 28 + (myHp - opHp) * 2.2 + (myAtk - opAtk) * 2.0 + (myGuard - opGuard) * 4 + opDebuff;
 }
 
 /** リーダー必殺を今切るべきか判断 */

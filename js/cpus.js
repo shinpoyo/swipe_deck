@@ -58,7 +58,7 @@ export const CPUS = [
       debuff: 1,
     },
     party: [
-      { id: 'wolf', sup: false },
+      { id: 'bat', sup: false },
       { id: 'apprentice', sup: false },
       { id: 'kraken', sup: false },
     ],
@@ -89,8 +89,8 @@ export const CPUS = [
       atk: 1,
     },
     party: [
-      { id: 'goblin', sup: false },
-      { id: 'chick', sup: false },
+      { id: 'swordsman', sup: false },
+      { id: 'bear', sup: false },
       { id: 'lion', sup: false },
     ],
     reward: 'lion',

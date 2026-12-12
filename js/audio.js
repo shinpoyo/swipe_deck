@@ -63,8 +63,10 @@ function noise(t, dur, { vol = 0.2, f = 1400, to = 0, q = 0.9, type = 'bandpass'
 
 const notes = (t, list, step, o) => list.forEach((f, i) => tone(f, t + i * step, o.dur ?? step * 2.2, o));
 
+const CHAIN_SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093];
+
 /** 効果音を鳴らす */
-export function sfx(name) {
+export function sfx(name, step = 0) {
   if (!enabled || !ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime + 0.01;
   switch (name) {
@@ -106,7 +108,18 @@ export function sfx(name) {
       break;
     case 'block': tone(1400, t, 0.12, { type: 'square', vol: 0.06, to: 1800 }); break;
     case 'heal': notes(t, [660, 990, 1320], 0.06, { type: 'sine', vol: 0.12 }); break;
-    case 'buff': notes(t, [523, 784], 0.06, { type: 'triangle', vol: 0.14 }); break;
+    case 'buff': {
+      const f = CHAIN_SCALE[Math.min(CHAIN_SCALE.length - 1, Math.max(0, step))];
+      notes(t, [f, f * 1.5], 0.055, { type: 'triangle', vol: 0.14 });
+      break;
+    }
+    case 'chain': {
+      const idx = Math.min(CHAIN_SCALE.length - 1, Math.max(0, step - 1));
+      const f = CHAIN_SCALE[idx];
+      tone(f, t, 0.11, { type: 'triangle', vol: 0.16 });
+      tone(f * 1.5, t + 0.045, 0.14, { type: 'sine', vol: 0.12 });
+      break;
+    }
     case 'freeze': notes(t, [2093, 1760, 2349], 0.04, { type: 'sine', vol: 0.08, dur: 0.2 }); break;
     case 'death':
       noise(t, 0.25, { vol: 0.16, f: 1400, to: 200 });

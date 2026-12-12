@@ -57,7 +57,11 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
   let surrendered = false;
 
   const myMatchCount = st.players[0].units.filter((u) => u.heroMatch).length;
+  const myCombo = st.players[0].combo;
   const heroTag = TAGS[hero.tag];
+  const matchLabel = myCombo
+    ? `💖 相性×${myMatchCount}・${myCombo.badge}`
+    : `💖 相性×${myMatchCount}`;
 
   root.innerHTML = `
   <div class="bt bt-v3">
@@ -93,7 +97,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         <span class="hb-em">${heroTag?.emoji || ''}</span>
       </div>
       <div class="hb-info" data-act="hero-info">
-        <div class="hb-nm"><b>${esc(hero.name)}</b><span class="hb-match${myMatchCount ? ' on' : ''}">💖 相性×${myMatchCount}</span></div>
+        <div class="hb-nm"><b>${esc(hero.name)}</b><span class="hb-match${myMatchCount || myCombo ? ' on' : ''}">${esc(matchLabel)}</span></div>
         <p>${esc(hero.sp.desc)}</p>
       </div>
       <button class="btn sp-btn" type="button" data-act="hero-sp" disabled>
@@ -119,15 +123,16 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     const legal = canMe && selSlot !== null ? legalTargets(st, 0, selSlot) : [];
     const selUnit = selSlot !== null ? st.players[0].units[selSlot] : null;
     const isAoe = !!(selUnit && selUnit.skill.op === 'sweep');
-    const rawDmg = canMe && selUnit ? previewDamage(st, 0, selUnit) : null;
+    const ignoresGuard = !!(selUnit && (selUnit.skill.op === 'snipe' || (selUnit.synergy?.op === 'withGuardBonus' && st.players[0].units.some((a) => a.alive && a.guard))));
 
     // 相手 3 人
     Q('[data-row="1"]').innerHTML = SLOTS.map((slot) => {
       const u = P(1).units[slot];
       const targetable = canMe && legal.includes(slot);
       let dmgHint = null;
-      if (targetable && rawDmg !== null) {
-        const eff = u.guard && selUnit?.skill.op !== 'snipe' ? Math.max(1, Math.ceil(rawDmg / 2)) : rawDmg;
+      if (targetable && selUnit) {
+        const rawDmg = previewDamage(st, 0, selUnit, st.players[1].units[slot]);
+        const eff = u.guard && !ignoresGuard ? Math.max(1, Math.ceil(rawDmg / 2)) : rawDmg;
         dmgHint = eff;
       }
       return battleMemberTile(u, { targetable, aoeTarget: targetable && isAoe, dmgHint });
@@ -171,7 +176,8 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         const u = st.players[0].units[selSlot];
         const sk = SKILLS[u.skill.op] || SKILLS.strike;
         const aoe = u.skill.op === 'sweep';
-        const hasGuard = legalTargets(st, 0, selSlot).every((s) => st.players[1].units[s].guard) && u.skill.op !== 'snipe' && !aoe;
+        const ignoreG = u.skill.op === 'snipe' || (u.synergy?.op === 'withGuardBonus' && st.players[0].units.some((a) => a.alive && a.guard));
+        const hasGuard = legalTargets(st, 0, selSlot).every((s) => st.players[1].units[s].guard) && !ignoreG && !aoe;
         box.innerHTML = `<div class="bt-hint-bar picked" style="--tc:${TAGS[u.tag]?.color || '#ff3b6b'}">
           <div class="bh-tx">
             <b>${TAGS[u.tag]?.emoji || ''}${esc(u.name)} <small>${esc(sk.badge)}</small></b>
@@ -281,6 +287,8 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
 
   // ------------------------------------------------------------ イベント再生
 
+  let lastChain = 0;
+
   async function show(e) {
     switch (e.t) {
       case 'heroSp': {
@@ -352,9 +360,41 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         renderRows();
         const elm = tileEl(e.p, e.slot);
         flash(elm, 'glow');
-        sfx('buff');
+        sfx('buff', lastChain);
         popupOn(elm, `魅力+${e.n}`, 'buff');
-        await wait(160);
+        await wait(lastChain >= 2 ? 120 : 155);
+        break;
+      }
+      case 'synergy': {
+        const elm = tileEl(e.p, e.slot);
+        const c = e.chain || 1;
+        lastChain = c;
+        flash(elm, 'glow');
+        if (elm && !motion.reduce) {
+          anim(elm, [
+            { transform: 'none' },
+            { transform: 'translateY(-7px) scale(1.08)', offset: 0.42 },
+            { transform: 'none' },
+          ], { duration: 200, easing: 'ease-out' });
+        }
+        sfx('chain', c);
+        const text = c >= 2 ? `${e.label} ×${c}` : e.label;
+        const cls = c >= 3 ? 'tag chain hi' : 'tag chain';
+        renderPrompt(`${e.name}：${text}`);
+        popupOn(elm, esc(text), cls);
+        if (c >= 3 && elm && !motion.reduce) {
+          const pt = centerOf(elm, root);
+          burst(fx, pt.x, pt.y, { n: 8, spread: 48, life: 520 });
+        }
+        await wait(Math.max(135, 220 - c * 15));
+        break;
+      }
+      case 'comboTick': {
+        const row = Q(`[data-row="${e.p}"]`);
+        sfx('chain', 2);
+        renderPrompt(e.label);
+        popupOn(row, esc(e.label), 'tag chain');
+        await wait(220);
         break;
       }
       case 'debuff': {
@@ -407,6 +447,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
   }
 
   async function runEvents(fn) {
+    lastChain = 0;
     const evs = fn();
     for (const e of evs) {
       if (!alive) return;
@@ -668,7 +709,8 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     }
     if (!alive) return;
     sfx('turn');
-    await banner(`${spot.emoji} ${esc(spot.name)}`, esc(spot.desc), 'me');
+    const sub = myCombo ? `${spot.desc} ／ ${myCombo.badge}発動！` : spot.desc;
+    await banner(`${spot.emoji} ${esc(spot.name)}`, esc(sub), 'me');
     if (!alive) return;
     enterMyTurn();
   })();

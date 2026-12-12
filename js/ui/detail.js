@@ -44,6 +44,7 @@ export function showCardDetail(id, sup = false, o = {}) {
       ${now}
       <div class="kw-list">
         <div class="kw-row"><span class="k">${esc(sk.badge)}</span><p><b>${esc(d.name)}</b>：${esc(d.line)}</p></div>
+        ${d.synLine ? `<div class="kw-row"><span class="k syn">連携</span><p><b>掛け合い</b>：${esc(d.synLine)}</p></div>` : ''}
       </div>
       ${supInfo}
       ${o.note ? `<p class="note">${o.note}</p>` : ''}

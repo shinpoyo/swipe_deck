@@ -9,6 +9,9 @@ export const RULES = Object.freeze({
   heroMatchHp: 3, // ヒーローと同じ趣味タグの味方へのハートボーナス
   superAtk: 2, // SUPER LIKE の基本魅力強化
   superHp: 4, // SUPER LIKE の基本ハート強化
+  trioAtk: 2, // 同趣味 3 人揃え（トリオ）の魅力ボーナス
+  rainbowHp: 3, // 全員ちがう趣味（オールスター）のハートボーナス
+  rainbowHeal: 1, // オールスターの毎ラウンド終了時・ハート回復
 });
 
 // 出会い（スワイプ）の数字
@@ -44,6 +47,22 @@ export const TAGS = Object.freeze({
 });
 
 export const UNIT_TAGS = Object.freeze(['cafe', 'night', 'active', 'style', 'elite']);
+
+// 3 人パーティの組み合わせボーナス（タグの揃え方で自動発動）
+export const PARTY_COMBOS = Object.freeze({
+  trio: {
+    id: 'trio',
+    name: '同趣味トリオ',
+    badge: '🔥トリオ',
+    desc: '3 人全員が同じ趣味 → 全員の魅力 +2',
+  },
+  rainbow: {
+    id: 'rainbow',
+    name: 'オールスター',
+    badge: '🌈3色編成',
+    desc: '3 人全員がちがう趣味 → 全員のハート +3・毎ラウンドHP +1',
+  },
+});
 
 const H = (id, alt, pos = '50% 16%') => ({ img: `assets/cards/${id}.webp`, pos, alt });
 

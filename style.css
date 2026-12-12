@@ -581,6 +581,12 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   margin-right: .35em;
   vertical-align: .05em;
 }
+.card.big .tx em.syn-em {
+  background: linear-gradient(135deg, #f59e0b, #ec4899);
+}
+.card.big .tx .syn {
+  color: #fef3c7;
+}
 .card.big .tx strong { font: 800 1.08em/1 var(--font-num); color: #fde047; }
 .card.big .tx .quote {
   font-size: .84em;
@@ -1056,6 +1062,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   font: 700 12.5px/1.3 var(--font);
 }
 .kw-row .k .ico { font-size: 14px; }
+.kw-row .k.syn { background: linear-gradient(135deg, #f59e0b, #ec4899); color: #fff; }
 .kw-row p { margin: 0; font-weight: 500; font-size: 13.5px; color: var(--ink); }
 
 .sup-box {
@@ -2529,6 +2536,18 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .pop.tag.purple { background: #9333ea; }
 .pop.tag.gold { background: var(--super); color: #fff; }
 .pop.tag.pink { background: var(--like-grad); color: #fff; }
+.pop.tag.chain {
+  background: linear-gradient(135deg, #f59e0b, #ff3864);
+  color: #fff;
+  font: 800 12.5px/1.3 var(--font);
+  box-shadow: 0 4px 14px rgba(255, 56, 100, .42);
+}
+.pop.tag.chain.hi {
+  background: linear-gradient(135deg, #ec4899, #f59e0b, #eab308);
+  font-size: 14px;
+  padding: 5px 13px;
+  box-shadow: 0 5px 18px rgba(245, 158, 11, .55);
+}
 
 .banner {
   position: absolute;

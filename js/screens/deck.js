@@ -4,7 +4,7 @@
 import { RULES, HERO_MAP, SPOT_MAP, TAGS } from '../rules.js';
 import { CARD_MAP } from '../cards.js';
 import { CPUS, cpuParty } from '../cpus.js';
-import { autoParty, effectiveStats, charValue, partyName } from '../deck.js';
+import { autoParty, effectiveStats, charValue, partyName, partyCombo } from '../deck.js';
 import { SLOTS } from '../store.js';
 import { photoHTML } from '../art.js';
 import { thumbCard } from '../ui/cardview.js';
@@ -113,10 +113,12 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
   }
 
   function renderGrid() {
+    const picked = pickMode ? selectedCards() : [];
+    const combo = pickMode ? partyCombo(picked) : null;
     grid.innerHTML = sortedPool
       .map((c) => {
         const on = !pickMode || sel.has(c.k);
-        const eff = effectiveStats(c.id, c.sup, { heroTag, spotId });
+        const eff = effectiveStats(c.id, c.sup, { heroTag, spotId, comboId: on && combo ? combo.id : null });
         return `<div class="pick-cell${on ? ' on' : ''}${pickMode ? '' : ' browse'}" data-k="${esc(c.k)}" role="${pickMode ? 'checkbox' : 'button'}" aria-checked="${on}" tabindex="0">
           ${thumbCard(c.id, c.sup, { eff })}
           ${pickMode ? `<span class="chk">${ICON.check}</span>` : ''}
@@ -130,8 +132,10 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
   function renderSum() {
     const cards = pickMode ? selectedCards() : ctx.pool;
     const matchN = cards.filter((c) => CARD_MAP[c.id]?.tag === heroTag).length;
-    V('match').textContent = matchN > 0 ? `💖 相性マッチ ×${matchN}` : '💖 相性 0';
-    V('match').classList.toggle('hot', matchN > 0);
+    const combo = pickMode ? partyCombo(cards) : null;
+    const baseTxt = matchN > 0 ? `💖 相性×${matchN}` : '💖 相性 0';
+    V('match').textContent = combo ? `${baseTxt}・${combo.badge}` : baseTxt;
+    V('match').classList.toggle('hot', matchN > 0 || !!combo);
     if (pickMode) {
       const n = cards.length;
       V('count').textContent = n;
@@ -172,9 +176,7 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
       sel.add(k);
       sfx('select');
     }
-    const on = sel.has(k);
-    cell.classList.toggle('on', on);
-    cell.setAttribute('aria-checked', on);
+    renderGrid();
     renderSum();
   }
 
