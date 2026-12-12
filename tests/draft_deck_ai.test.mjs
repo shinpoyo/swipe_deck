@@ -118,3 +118,21 @@ test('AI どうしの 3人パーティ対戦が最後まで確実に決着する
     assert.ok(st.winner === 0 || st.winner === 1 || st.winner === 'draw', `game ${g} ended`);
   }
 });
+
+test('オートバトル用 AI：allowSp:false で必殺を勝手に使わず最適行動を返す', () => {
+  const rnd = mulberry32(777);
+  const st = createBattle({
+    parties: [
+      [{ id: 'bat', sup: false, k: 'a' }, { id: 'ghost', sup: false, k: 'b' }, { id: 'mermaid', sup: false, k: 'c' }],
+      cpuParty(CPUS[0]),
+    ],
+    heroes: [HEROES[1], cpuLeader(CPUS[0])],
+    spotId: 'roppongi_bar',
+    first: 0,
+    rnd,
+  });
+  st.round = 4; // 本来なら必殺を使うラウンドでも allowSp:false なら使わない
+  const mv = chooseMove(st, 0, 'hard', rnd, { allowSp: false });
+  assert.equal(mv.useSp, false);
+  assert.ok(mv.slot !== null && mv.target !== null);
+});

@@ -16,7 +16,11 @@ function evalState(st, pi) {
   const opGuard = op.filter((u) => u.guard).length;
   const hasDebuffPayoff = my.some((u) => u.synergy?.op === 'debuffMult' || u.synergy?.op === 'perDebuffAtk');
   const opDebuff = hasDebuffPayoff ? op.reduce((a, u) => a + (u.debuff > 0 ? 4 : 0), 0) : 0;
-  return (my.length - op.length) * 28 + (myHp - opHp) * 2.2 + (myAtk - opAtk) * 2.0 + (myGuard - opGuard) * 4 + opDebuff;
+  const hasGuardSynergy = my.some((u) =>
+    u.synergy?.op === 'withGuardBonus' || u.synergy?.op === 'onGuardHitBuff' || (u.synergy?.op === 'onAllyActAtk' && u.synergy?.needGuard));
+  const guardBonus = hasGuardSynergy ? myGuard * 2 : 0;
+  const readyBonus = my.filter((u) => !u.rest).length * 1.5;
+  return (my.length - op.length) * 28 + (myHp - opHp) * 2.2 + (myAtk - opAtk) * 2.0 + (myGuard - opGuard) * 4 + opDebuff + guardBonus + readyBonus;
 }
 
 /** リーダー必殺を今切るべきか判断 */
@@ -40,13 +44,15 @@ export function shouldUseSp(st, pi, level = 'normal', rnd = Math.random) {
 }
 
 /**
- * このターン CPU が行う行動を返す
+ * このターンに行う行動を返す
+ * @param {object} [opts]
+ * @param {boolean} [opts.allowSp] リーダー必殺も自動判断に含めるか（既定 true）
  * @returns {{ useSp:boolean, slot:number|null, target:number|null }}
  */
-export function chooseMove(st, pi, level = 'normal', rnd = Math.random) {
+export function chooseMove(st, pi, level = 'normal', rnd = Math.random, opts = {}) {
   if (st.winner !== null || st.active !== pi) return { useSp: false, slot: null, target: null };
 
-  const useSp = shouldUseSp(st, pi, level, rnd);
+  const useSp = opts.allowSp === false ? false : shouldUseSp(st, pi, level, rnd);
   const base = useSp ? cloneState(st) : st;
   if (useSp) {
     useHeroSp(base, pi);
