@@ -1,6 +1,6 @@
 // タイトル画面（マッチングアプリ風ホーム）
 
-import { DRAFT, RULES, HERO_MAP } from '../rules.js';
+import { DRAFT, RULES } from '../rules.js';
 import { CARDS, COLLECTIBLE } from '../cards.js';
 import { CPUS } from '../cpus.js';
 import { thumbCard } from '../ui/cardview.js';
@@ -23,7 +23,6 @@ export default function titleScreen(root, params, app) {
   const got = COLLECTIBLE.filter((c) => s.dex.got[c.id]).length;
   const beaten = CPUS.filter((c) => s.beaten.includes(c.id)).length;
   const cur = s.current;
-  const curHero = cur ? HERO_MAP[cur.heroId] : null;
 
   root.innerHTML = `
     <div class="ttl-top">
@@ -49,7 +48,6 @@ export default function titleScreen(root, params, app) {
     <nav class="ttl-menu">
       ${s.run ? `<button class="btn green big" type="button" data-act="resume">${ICON.play}<span>つづきから<small>${esc(app.runLabel())}</small></span></button>` : ''}
       <button class="btn primary big" type="button" data-act="swipe">${ICON.heart}<span>スワイプで出会う<small>リーダー選択 → ${DRAFT.size} 人スワイプ → ${RULES.partySize} 人連れていく</small></span></button>
-      <button class="btn blue big${cur ? '' : ' soft'}" type="button" data-act="cpu">${ICON.sword}<span>デート対決（CPU）<small>${cur ? `${esc(curHero?.name || '')}チーム（候補 ${cur.pool.length} 人）で挑戦` : 'まずはスワイプで仲間を見つけよう'}</small></span></button>
       <button class="btn gold big" type="button" data-act="streak">${ICON.flag}<span>5 人抜きチャレンジ<small>新しい出会いからライバル 5 人に連続挑戦</small></span></button>
     </nav>
     <div class="ttl-sub">
@@ -67,13 +65,6 @@ export default function titleScreen(root, params, app) {
       case 'resume': app.resume(); break;
       case 'swipe': app.startNew('free'); break;
       case 'streak': app.startNew('challenge'); break;
-      case 'cpu':
-        if (!cur) {
-          toast('まずは「スワイプで出会う」で仲間を見つけよう');
-          return;
-        }
-        app.go('select');
-        break;
       case 'deck':
         if (!cur) {
           toast('まだマッチ候補がいません。スワイプで出会おう');
