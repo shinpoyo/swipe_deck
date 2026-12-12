@@ -12,8 +12,12 @@
 - `npm run serve`：手元で開く（python の http.server）
 
 ## 公開
-- GitHub Pages で `main` のルートをそのまま公開している（Pages の Source は「Deploy from a branch」）。`main` に入るとすぐ公開される
-- 公開先は https://shinpoyo.com/swipe_deck/
+- ゲームの元のコード・変更の履歴・作業履歴は、このリポジトリに置く。サイトのリポジトリ（`shinpoyo/shinpoyo.github.io`）には、書き出したファイルだけが置かれる
+- `main` に入ると `.github/workflows/deliver.yml` が、テスト → 書き出し → サイトの `swipe_deck/` にコミット、まで自動で行い、https://shinpoyo.com/swipe_deck/ に公開される（中身はサイト側の `deliver-game.yml`）。サイト側を手で直す必要はない
+- 書き出し方は直下の `game.json`（install・test・build・output・files・env）。ビルドはなく、`files` に書いたファイルとフォルダをそのまま置く。増やしたら `files` にも足す
+- プルリクエストでも同じワークフローがテストと書き出しを確かめる（サイトには届けない）
+- 手元での確かめ方：サイトのリポジトリを横に置き、`python3 ../shinpoyo.github.io/_tools/deliver_game.py . --test --no-place`
+- サイトに届けるには、このリポジトリの秘密の値 `SITE_DEPLOY_KEY`（サイトに書き込める鍵）が要る。ないときは、テストと書き出しだけして終わる
 - 既定のブランチがまだ作業ブランチ（`ccr-474121c0-tfyfbt`）のまま。プルリクエストの向き先は必ず `main` にする
 
 ## shinpoyo の作品づくりの決まり（全リポジトリ共通）
