@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SWIPE DECK カード表示の確認（開発用）</title>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../style.css">
 <style>
   html, body { overflow: auto; height: auto; }
@@ -22,11 +22,11 @@
   import { CARDS } from '../js/cards.js';
   import { bigCard, thumbCard, cardBack, unknownCard } from '../js/ui/cardview.js';
   const q = new URLSearchParams(location.search);
-  const ids = (q.get('ids') || 'slime,phoenix,icearrow,dragon,lion,hero').split(',');
+  const ids = (q.get('ids') || 'slime,phoenix,witch,fairy,lion,kraken').split(',');
   document.getElementById('big').innerHTML =
     ids.map((id, i) => bigCard(id, i % 2 === 1, { superHint: i % 2 === 0 })).join('') + cardBack();
   document.getElementById('thumb').innerHTML =
-    CARDS.filter((c) => !c.token).map((c, i) => thumbCard(c.id, i % 5 === 0)).join('') + unknownCard('dragon') + unknownCard('kraken', { locked: true });
+    CARDS.filter((c) => !c.token).map((c, i) => thumbCard(c.id, i % 5 === 0)).join('') + unknownCard('fairy') + unknownCard('kraken', { locked: true });
 </script>
 </body>
 </html>

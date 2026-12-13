@@ -141,7 +141,8 @@ export default function draftScreen(root, { run }, app) {
     w.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx * 0.06}deg)`;
     const like = Math.max(0, Math.min(1, dx / (width * 0.3)));
     const nope = Math.max(0, Math.min(1, -dx / (width * 0.3)));
-    const sup = -dy > Math.abs(dx) ? Math.max(0, Math.min(1, -dy / (width * 0.34))) : 0;
+    // SUPER LIKE のスタンプは、実際に SUPER LIKE になる向き（上へ・横の 1.05 倍より大きい）と同じ条件で出す
+    const sup = -dy > Math.abs(dx) * 1.05 ? Math.max(0, Math.min(1, -dy / (width * 0.34))) : 0;
     const st = (c) => w.querySelector(`.stamp.${c}`);
     st('like').style.opacity = sup ? 0 : like;
     st('nope').style.opacity = sup ? 0 : nope;
@@ -325,6 +326,7 @@ export default function draftScreen(root, { run }, app) {
   }
 
   function openDetail() {
+    if (busy) return; // カードが飛んでいる途中は、次の人を先に見せない
     const entry = current(d);
     if (!entry) return;
     sfx('tap');
@@ -334,7 +336,10 @@ export default function draftScreen(root, { run }, app) {
     });
   }
 
+  let doneShown = false;
   async function done() {
+    if (doneShown) return; // 完了シートは 1 枚だけ
+    doneShown = true;
     busy = true;
     const picks = d.picks;
     const sups = picks.filter((p) => p.sup);
@@ -363,6 +368,7 @@ export default function draftScreen(root, { run }, app) {
   }
 
   async function openMenu() {
+    if (doneShown) return;
     const canEnd = !bonus && d.picks.length >= RULES.partySize;
     const inner = `<h2>メニュー</h2>
       <div class="menu-list">
@@ -372,10 +378,12 @@ export default function draftScreen(root, { run }, app) {
         <button class="btn danger wide" type="button" data-m="quit">${ICON.trash}${bonus ? 'ボーナス出会いをとばす' : 'この出会いをやめる'}</button>
       </div>`;
     const sh = openSheet(inner, { cls: 'menu-wrap', label: 'メニュー' });
+    let acting = false; // 連打で 2 回動かないように
     sh.el.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-m]');
-      if (!b) return;
+      if (!b || acting || sh.done) return;
       const m = b.dataset.m;
+      if (m !== 'help') acting = true;
       if (m === 'title') {
         await sh.close();
         app.go('title');
@@ -389,7 +397,7 @@ export default function draftScreen(root, { run }, app) {
       } else if (m === 'quit') {
         if (bonus) {
           const ok = await confirmBox('ボーナス出会いをとばしますか？', 'ここまでにマッチした相手は候補に加わります。');
-          if (!ok) return;
+          if (!ok) { acting = false; return; }
           await sh.close();
           finish(d);
           app.save();
@@ -397,7 +405,7 @@ export default function draftScreen(root, { run }, app) {
           return;
         }
         const ok = await confirmBox('この出会いをやめますか？', 'マッチした候補はなくなります。', 'やめる', 'つづける', true);
-        if (!ok) return;
+        if (!ok) { acting = false; return; }
         await sh.close();
         app.quitRun();
         app.go('title');

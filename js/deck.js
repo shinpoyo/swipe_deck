@@ -67,34 +67,53 @@ export function charValue(id, sup = false, { heroTag = null, spotId = null } = {
   return atk * 2.4 + hp * 0.75 + extra + (sup ? 1 : 0) + RARITIES[s.rarity].rank * 0.5;
 }
 
-/** 3 人組のパーティ相性・掛け合いシナジーの合計ボーナス（おまかせ選出用） */
-export function trioSynergyScore(trio, { heroTag = null } = {}) {
+/** 3 人組のパーティ相性・掛け合いシナジーの合計ボーナス（おまかせ選出用）。デート場所の効果も見る */
+export function trioSynergyScore(trio, { heroTag = null, spotId = null } = {}) {
   let score = 0;
   const combo = partyCombo(trio);
   if (combo?.id === 'trio') score += 9.5;
   else if (combo?.id === 'rainbow') score += 7.0;
 
+  const rule = spotId ? SPOT_MAP[spotId]?.rule : null;
   const stats = trio.map((c) => cardStats(c.id, c.sup));
-  const hasHeal = stats.some((s) => s.skill.op === 'heal' || s.skill.op === 'drain') || heroTag === 'cafe' || heroTag === 'elite';
-  const hasDebuff = stats.some((s) => s.skill.op === 'heavy') || heroTag === 'night';
-  const hasBoost = stats.some((s) => s.skill.op === 'boost') || heroTag === 'cafe' || heroTag === 'active';
-  const hasGuard = stats.some((s) => s.skill.op === 'guard') || heroTag === 'style';
-  const hasSweep = stats.some((s) => s.skill.op === 'sweep');
   const tagCounts = {};
   for (const s of stats) tagCounts[s.tag] = (tagCounts[s.tag] || 0) + 1;
+  const others = (s) => stats.filter((o) => o !== s);
+
+  // 味方全員にかかる効果があるか（本人以外のスキル・リーダー必殺・デート場所・3色編成）
+  const teamHealFrom = (list) => list.some((o) => o.skill.op === 'heal')
+    || heroTag === 'cafe' || heroTag === 'elite'
+    || rule?.op === 'endHealAll'
+    || combo?.id === 'rainbow';
+  const buffFrom = (list) => list.some((o) => o.skill.op === 'boost')
+    || heroTag === 'cafe' || heroTag === 'active'
+    || rule?.op === 'endGrowAll';
+  const boostSkillFrom = (list) => list.some((o) => o.skill.op === 'boost');
+  const hasDebuff = stats.some((s) => s.skill.op === 'heavy') || heroTag === 'night';
+  const hasGuard = stats.some((s) => s.skill.op === 'guard') || heroTag === 'style'
+    || rule?.op === 'startGuardAll'
+    || (rule?.op === 'tagAtkGuard' && stats.some((s) => s.tag === rule.tag));
 
   for (const s of stats) {
     const sy = s.synergy;
     if (!sy) continue;
-    if ((sy.op === 'onSelfHealAtk' || sy.op === 'onHealAllAtk' || sy.op === 'overhealAtk' || sy.op === 'overhealAllAtk') && hasHeal) score += 3.5;
+    const oth = others(s);
+    // 自分が回復を受けると強くなる：自分の吸収・カフェ場所の回復も数える
+    const selfHealed = teamHealFrom(oth) || s.skill.op === 'heal' || s.skill.op === 'drain'
+      || (rule?.op === 'tagAtkHeal' && s.tag === rule.tag);
+    if (sy.op === 'onSelfHealAtk' && selfHealed) score += 3.5;
+    if ((sy.op === 'onHealAllAtk' || sy.op === 'overhealAtk' || sy.op === 'overhealAllAtk') && (teamHealFrom(oth) || s.skill.op === 'heal')) score += 3.5;
     if ((sy.op === 'debuffMult' || sy.op === 'onDebuffSelf' || sy.op === 'onDebuffFollow' || sy.op === 'perDebuffAtk') && hasDebuff) score += 4.2;
-    if ((sy.op === 'onBuffSelf' || sy.op === 'onAllyBoostHeal' || sy.op === 'boostPlus') && hasBoost) score += 3.5;
+    if (sy.op === 'onBuffSelf' && buffFrom(oth)) score += 3.5;
+    // 応援スキルにだけ反応する掛け合い（リーダー必殺では動かない）
+    if ((sy.op === 'onAllyBoostHeal' || sy.op === 'boostPlus') && boostSkillFrom(stats)) score += 3.5;
     if (sy.op === 'withGuardBonus' && hasGuard) score += 3.5;
-    if (sy.op === 'sweepFollow' && hasSweep) score += 4.0;
+    if ((sy.op === 'onGuardHitBuff' || (sy.op === 'onAllyActAtk' && sy.needGuard)) && (s.skill.op === 'guard' || hasGuard)) score += 2.0;
+    if (sy.op === 'sweepFollow' && oth.some((o) => o.skill.op === 'sweep')) score += 4.0;
     if (sy.op === 'tagFollow' && (tagCounts[s.tag] || 0) >= 2) score += 4.5;
     if (sy.op === 'sameTagBoostDouble' && (tagCounts[s.tag] || 0) >= 2) score += 2.5;
     if (sy.op === 'sameTagHealPlus' && (tagCounts[s.tag] || 0) >= 2) score += 2.5;
-    if (sy.op === 'copyMaxAtk' && hasBoost) score += 3.0;
+    if (sy.op === 'copyMaxAtk' && buffFrom(oth)) score += 3.0;
   }
   return score;
 }

@@ -27,5 +27,3 @@ export function photoHTML(art, opts = {}) {
   return `<img class="${cls}" src="${esc(src)}" alt="${esc(art.alt || '')}" style="object-position:${esc(pos)}" loading="${loading}" decoding="async" draggable="false">`;
 }
 
-// 既存呼び出し元との互換用エイリアス
-export const spriteSVG = photoHTML;

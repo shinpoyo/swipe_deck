@@ -217,7 +217,8 @@ test('回復連鎖：ミオ回復 → ほのか魅力+1 ＆ コハル全員魅�
   st.players[0].units[1].hp -= 4; // ほのかを少し減らす
   const atkBefore = st.players[0].units.map((u) => u.atk);
   const evs = actUnit(st, 0, 0, 0); // ミオ行動 → 回復 → ほのか+1 ＆ コハル全員+1
-  const syns = evs.filter((e) => e.t === 'synergy');
+  // 連鎖の数は陣営ごと（相手のガード反撃は数に入らない）
+  const syns = evs.filter((e) => e.t === 'synergy' && e.p === 0);
   assert.ok(syns.length >= 2, '複数の掛け合い連鎖が発火する');
   assert.equal(syns[0].chain, 1);
   assert.equal(syns[1].chain, 2);

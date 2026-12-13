@@ -2,7 +2,6 @@
 
 :root {
   --bg: #f6f7fb;
-  --bg-top: #fff1f4;
   --surface: #ffffff;
   --surface-2: #f1f3f8;
   --line: rgba(15, 23, 42, .08);
@@ -20,24 +19,14 @@
   --nope-d: #475569;
 
   --super: #f59e0b;
-  --super-l: #fbbf24;
   --super-d: #d97706;
   --super-grad: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
   --super-soft: #fffbeb;
 
-  --energy: #0ea5e9;
-  --energy-d: #0284c7;
-  --verified: #3b82f6;
-  --online: #10b981;
 
   --atk: #f97316;
-  --hp: #f43f5e;
-  --heal: #10b981;
 
   --r-atk: #f97316;
-  --r-def: #3b82f6;
-  --r-sup: #10b981;
-  --r-spl: #ec4899;
 
   --sh-sm: 0 2px 8px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .04);
   --sh-md: 0 8px 24px rgba(15, 23, 42, .09), 0 2px 6px rgba(15, 23, 42, .05);
@@ -127,10 +116,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .scroll::-webkit-scrollbar-thumb, .sheet::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, .16); border-radius: 99px; }
 .scroll::-webkit-scrollbar-track, .sheet::-webkit-scrollbar-track { background: transparent; }
 
-.sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-}
+
 
 /* ================================================================ ボタン・ヘッダー */
 
@@ -163,7 +149,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .btn.gold {
   background: var(--super-grad);
   border-color: transparent;
-  color: #fff;
+  color: #4a2a00; /* 黄色の上の白文字は読みにくいので、こげ茶にする */
   box-shadow: 0 8px 20px rgba(245, 158, 11, .28);
 }
 .btn.blue {
@@ -184,7 +170,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   color: #e11d48;
   box-shadow: none;
 }
-.btn.dark { background: var(--ink); border-color: transparent; color: #fff; }
+
 .btn.plain { background: transparent; border-color: transparent; box-shadow: none; color: var(--ink2); }
 .btn:disabled { opacity: .45; box-shadow: none; }
 .btn.wide { width: 100%; }
@@ -279,10 +265,10 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   user-select: none;
   -webkit-touch-callout: none;
 }
-.role-atk { --rc: var(--r-atk); }
-.role-def { --rc: var(--r-def); }
-.role-sup { --rc: var(--r-sup); }
-.role-spl { --rc: var(--r-spl); }
+
+
+
+
 .r-N { --rar: rgba(255, 255, 255, .6); --rar-t: #64748b; }
 .r-R { --rar: #60a5fa; --rar-t: #2563eb; }
 .r-SR { --rar: #e879f9; --rar-t: #c026d3; }
@@ -334,11 +320,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
     linear-gradient(180deg, rgba(15, 23, 42, .34) 0%, rgba(15, 23, 42, 0) 22%),
     linear-gradient(0deg, rgba(12, 14, 24, .92) 0%, rgba(12, 14, 24, .82) 26%, rgba(12, 14, 24, .46) 44%, rgba(12, 14, 24, .05) 62%, transparent 74%);
 }
-.card.is-spell .scrim {
-  background:
-    linear-gradient(180deg, rgba(15, 23, 42, .42) 0%, rgba(15, 23, 42, .08) 28%),
-    linear-gradient(0deg, rgba(15, 12, 28, .94) 0%, rgba(15, 12, 28, .76) 34%, rgba(15, 12, 28, .22) 60%, transparent 78%);
-}
+
 
 /* マッチングアプリ風 ストーリープログレスバー */
 .card .pbar {
@@ -359,31 +341,9 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 }
 .card .pbar i.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 
-/* コスト（左上・透明感のあるスカイブルー） */
-.card .cost {
-  position: absolute;
-  left: 4cqw;
-  top: 6cqw;
-  z-index: 3;
-  width: 14cqw;
-  height: 14cqw;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(145deg, #38bdf8, #0284c7);
-  border: .9cqw solid rgba(255, 255, 255, .92);
-  box-shadow: 0 2cqw 5cqw rgba(2, 132, 199, .45);
-}
-.card .cost b {
-  font: 800 8.5cqw/1 var(--font-num);
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-  text-shadow: 0 .3cqw 1cqw rgba(0, 0, 0, .22);
-}
-.card .cost.up {
-  background: linear-gradient(145deg, #fcd34d, #d97706);
-  box-shadow: 0 2cqw 5cqw rgba(217, 119, 6, .5);
-}
+
+
+
 
 /* オンライン表示／SUPERバッジ（上部中央） */
 .card .online {
@@ -489,8 +449,8 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   gap: 1.5cqw;
   text-align: left;
 }
-.card.big.is-spell .overlay { bottom: 5.5cqw; }
-.card.big.is-spell .overlay.has-slb { bottom: 18.5cqw; }
+
+
 
 .card.big .nm {
   display: flex;
@@ -596,7 +556,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 }
 .card.big .tx .plain { font-size: .86em; color: rgba(255, 255, 255, .64); }
 
-.card .kws { display: flex; flex-wrap: wrap; gap: 1.2cqw; }
+
 .card .kw {
   display: inline-flex;
   align-items: center;
@@ -824,27 +784,9 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .card.thumb .st b { font-size: 13.5cqw; }
 .card.thumb .st.up { box-shadow: 0 0 0 1.8cqw #fbbf24; }
 
-.card.thumb .kwi {
-  position: absolute;
-  left: 30cqw;
-  right: 30cqw;
-  bottom: 6cqw;
-  z-index: 3;
-  display: flex;
-  justify-content: center;
-  gap: 1.5cqw;
-}
-.card.thumb .kwi i {
-  width: 16cqw;
-  height: 16cqw;
-  border-radius: 50%;
-  background: rgba(15, 23, 42, .78);
-  border: 1cqw solid rgba(255, 255, 255, .5);
-  color: #fff;
-  display: grid;
-  place-items: center;
-}
-.card.thumb .kwi i svg { width: 70%; height: 70%; }
+
+
+
 
 .card.thumb .spl {
   position: absolute;
@@ -922,6 +864,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 
 #layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
 #layer > * { pointer-events: auto; }
+#layer > .toast { pointer-events: none; } /* トーストは押せない（見えていなくても、下のボタンへのタップをじゃましないように） */
 
 .sheet-wrap {
   position: fixed;
@@ -931,6 +874,8 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   justify-content: center;
   z-index: 60;
 }
+/* 閉じている途中のシートのボタンは押せないようにする（連打で 2 回動かないように） */
+.sheet-wrap.out .sheet { pointer-events: none; }
 .sheet-bg {
   position: absolute;
   inset: 0;
@@ -1016,6 +961,8 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 
 /* カード詳細（プロフィール詳細） */
 .detail { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+/* カード詳細では × を浮かせて置く（float だと中身が左へずれて真ん中にならないため） */
+.detail-wrap .sheet-x { position: absolute; top: 12px; right: 14px; float: none; margin: 0; }
 .detail .card.big { width: min(76vw, 290px, (100dvh - 300px) * .716); min-width: 218px; }
 .tag-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .htag {
@@ -1091,7 +1038,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   background: #fbbf24;
   clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
-.spark.pink { background: var(--like); }
+
 .spark.white { background: #ff7aa2; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1121,7 +1068,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .empty-note { grid-column: 1 / -1; text-align: center; font-weight: 600; color: var(--ink2); padding: 36px 0; }
 
 .tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
-.dk-graph .tags, .vs-deck .tags { justify-content: flex-start; margin-top: 4px; }
+
 .help-tags { justify-content: flex-start; margin-bottom: 8px; }
 .tchip {
   display: inline-flex;
@@ -1142,21 +1089,15 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   color: color-mix(in srgb, var(--tc, var(--like)) 82%, #111);
 }
 .tchip.hot b { color: color-mix(in srgb, var(--tc, var(--like)) 86%, #000); }
-.tchip.avg { background: var(--surface-2); border-color: transparent; }
+
 .panel .tchip:not(.hot), .sheet .tchip:not(.hot) { background: var(--surface-2); border-color: transparent; }
 
-.curve { display: flex; align-items: stretch; gap: 5px; height: 54px; }
-.cv { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; }
-.cv b { font: 700 10px/13px var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink2); }
-.cv i {
-  display: block;
-  width: 68%;
-  max-width: 20px;
-  border-radius: 6px 6px 2px 2px;
-  background: linear-gradient(180deg, #ff5c85, #ff3864);
-}
-.cv i[style="height:0px"] { height: 2px !important; background: #e2e6f0; }
-.cv span { font: 700 10px/14px var(--font-num); color: var(--ink3); }
+
+
+
+
+
+
 
 .stars { display: inline-flex; gap: 2px; vertical-align: middle; }
 .stars i { width: 14px; height: 14px; color: #e2e6f0; }
@@ -1271,8 +1212,8 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .fan {
   position: relative;
   width: min(76vw, 310px);
-  height: clamp(135px, 27dvh, 226px);
-  margin-bottom: 14px;
+  height: clamp(96px, 22dvh, 210px);
+  margin-bottom: 12px;
   flex: none;
 }
 .fan .card {
@@ -1285,23 +1226,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .fan .f1 { transform: translateX(-68%) rotate(-14deg); animation: fan1 4.4s ease-in-out infinite; }
 .fan .f3 { transform: translateX(68%) rotate(14deg); animation: fan3 4.8s ease-in-out infinite; }
 .fan .f2 { z-index: 2; transform: translateY(-6%) scale(1.1); animation: fan2 3.8s ease-in-out infinite; }
-.fan-badge {
-  position: absolute;
-  left: 50%;
-  bottom: -10px;
-  transform: translateX(-50%);
-  z-index: 4;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--like-grad);
-  border: 3px solid #fff;
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 19px;
-  box-shadow: var(--sh-coral);
-}
+
 @keyframes fan1 { 50% { transform: translateX(-70%) rotate(-16deg) translateY(-4px); } }
 @keyframes fan3 { 50% { transform: translateX(70%) rotate(16deg) translateY(-4px); } }
 @keyframes fan2 { 50% { transform: translateY(-10%) scale(1.1); } }
@@ -1352,7 +1277,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 }
 .btn.big .ico { font-size: 24px; }
 .btn.big small { margin-top: 2px; font-size: 11.5px; }
-.btn.big.soft { opacity: .68; filter: saturate(.65); }
+
 
 .ttl-sub {
   display: grid;
@@ -1562,16 +1487,16 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 /* ================================================================ デッキ */
 
 .scr-deck { gap: 0; }
-.dk-sum { display: flex; align-items: center; gap: 12px; padding: 10px 14px 8px; }
-.dk-count { display: flex; flex-direction: column; align-items: center; min-width: 56px; }
-.dk-count span { font: 700 10.5px var(--font); color: var(--ink3); }
-.dk-count b { font: 800 28px/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink); }
-.dk-count b.short { color: var(--like); }
-.dk-count small { font: 700 11.5px var(--font-num); color: var(--ink3); }
-.dk-graph { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.dk-graph .roles { justify-content: flex-start; }
-.dk-graph .avg { font: 700 11px var(--font); color: var(--ink2); }
-.dk-graph .avg b { font: 800 13px var(--font-num); color: var(--ink); }
+
+
+
+
+
+
+
+
+
+
 .dk-hdr { margin-bottom: 6px; min-height: 42px; }
 .dk-hint {
   margin: 6px 2px 4px;
@@ -1743,31 +1668,24 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 }
 .cpu-card .lock { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--ink3); }
 
-.vs-head { display: flex; align-items: center; gap: 14px; }
-.vs-head h2 { margin: 2px 0 4px; font-size: 22px; }
-.vs-head h2 small { font: 600 18px var(--font-num); color: var(--ink2); }
-.vs-title { margin: 0; font: 700 12px var(--font); color: var(--ink2); }
-.vs-meta { margin: 4px 0 0 !important; font: 600 12px var(--font); color: var(--ink2); }
-.vs-desc { font-weight: 500; color: var(--ink2); font-size: 13.5px; }
-.vs-reward {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 16px;
-  background: var(--super-soft);
-  border: 1px solid #fde68a;
-}
-.vs-reward .card { width: 62px; flex: none; }
-.vs-reward p { margin: 0; font: 600 13px/1.5 var(--font); color: #78350f; }
-.vs-deck { margin: 14px 0 16px; }
-.vs-deck p { margin: 0 0 6px; font: 600 13px var(--font); color: var(--ink2); }
-.vs-deck p b { color: var(--ink); }
+
+
+
+
+
+
+
+
+
+
+
+
 .btn.xl { min-height: 54px; font-size: 17px; }
 
 /* ================================================================ ヒーロー選択画面 */
 
 .scr-hero { gap: 8px; }
+.scr-hero .hdr { margin-bottom: 0; } /* gap と余白が二重にならないように */
 .hero-tabs {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2070,10 +1988,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .pk-cnt b.short { color: var(--ink2); }
 .pk-cnt small { font: 700 11px var(--font-num); color: var(--ink3); }
 
-.card-grid.pick3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 8px;
-}
+
 
 /* ================================================================ 対戦画面（ヒーロー＋3人パーティ対決） */
 
@@ -2104,7 +2019,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   border: 1px solid var(--line);
   box-shadow: var(--sh-sm);
 }
-.bt-bar.op { z-index: 6; }
+.bt-bar.op { z-index: 20; } /* 相手のセリフ（.say）が、攻撃中のカード（z-index 15）より前に出るように */
 
 .bt-op-who { display: flex; align-items: center; gap: 7px; min-width: 0; cursor: pointer; }
 .bt-op-who .cpu-face.sm { width: 34px; height: 34px; padding: 1.5px; }
@@ -2451,6 +2366,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   letter-spacing: .04em;
 }
 .speed-btn {
+  position: relative;
   flex: none;
   min-width: 40px;
   height: 30px;
@@ -2470,26 +2386,11 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   color: #fff;
   box-shadow: 0 3px 10px rgba(255, 56, 100, .3);
 }
-.bh-tx { flex: 1; min-width: 0; }
-.bh-tx b { display: block; font: 800 12px/1.2 var(--font); color: var(--ink); }
-.bh-tx b small { margin-left: 4px; color: var(--like-d); font-weight: 800; }
-.bh-tx span {
-  display: block;
-  font: 600 10.5px/1.25 var(--font);
-  color: var(--ink2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.bh-cta {
-  flex: none;
-  padding: 4px 10px;
-  border-radius: 99px;
-  background: var(--like-soft);
-  color: var(--like-d);
-  font: 800 11px/1.2 var(--font);
-  white-space: nowrap;
-}
+
+
+
+
+
 .btn.sm { min-height: 32px; padding: 4px 11px; border-radius: 11px; font-size: 12px; }
 
 /* 下部ヒーロー応援＆必殺アピールバー */
@@ -2529,8 +2430,9 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   font-size: 10.5px;
 }
 .hb-info { flex: 1; min-width: 0; cursor: pointer; }
-.hb-nm { display: flex; align-items: center; gap: 5px; }
-.hb-nm b { font: 800 13px/1.15 var(--font); color: var(--ink); }
+.hb-nm { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.hb-nm b { flex: none; font: 800 13px/1.15 var(--font); color: var(--ink); white-space: nowrap; }
+.hb-nm .hb-match { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hb-match {
   padding: 1px 6px;
   border-radius: 99px;
@@ -2613,7 +2515,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 .pop.tag.blue { background: #0ea5e9; }
 .pop.tag.purple { background: #9333ea; }
 .pop.tag.gold { background: var(--super); color: #fff; }
-.pop.tag.pink { background: var(--like-grad); color: #fff; }
+
 .pop.tag.chain {
   background: linear-gradient(135deg, #f59e0b, #ff3864);
   color: #fff;
@@ -2648,7 +2550,7 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
   font: 800 clamp(54px, 17cqw, 78px)/1 var(--font-num);
   letter-spacing: -.03em;
   color: var(--like);
-  text-shadow: 0 6px 24px rgba(255, 56, 100, .35), 0 0 0 4px #fff;
+  text-shadow: 0 6px 24px rgba(255, 56, 100, .35); /* 白いふちは下の text-stroke でつける（text-shadow に広がり指定は書けない） */
   -webkit-text-stroke: 3px #fff;
   paint-order: stroke fill;
 }
@@ -2872,3 +2774,15 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 @keyframes scrIn { from { opacity: 0; transform: translateY(8px); } }
 html.reduce .screen { animation: none; }
 html.reduce .fan .card, html.reduce .btn.sp-btn.ready, html.reduce .bm-tile.tgt { animation: none; }
+
+/* ---------------- 小さいボタンも指で押しやすく（見た目はそのまま、押せる範囲だけ 44px 前後に広げる） */
+.speed-btn::after,
+.icon-btn.sm::after,
+.sheet-x::after,
+.pick-cell .ib::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.pick-cell .ib::after { inset: -10px; }
+.icon-btn.sm { position: relative; }
