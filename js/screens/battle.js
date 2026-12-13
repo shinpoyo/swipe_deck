@@ -52,6 +52,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
   let spWake = null;
   let alive = true;
   let surrendered = false;
+  let reported = false;
   let pauseCount = 0;
   let pauseWaiters = [];
 
@@ -171,16 +172,32 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     if (logEl) logEl.textContent = text;
   }
 
-  function renderRows() {
-    Q('[data-row="1"]').innerHTML = SLOTS.map((slot) => {
-      const u = P(1).units[slot];
-      return battleMemberTile(u, { selected: actingSide === 1 && actingSlot === slot });
-    }).join('');
+  // タイルは作りなおさず、変わったところだけ書きかえる（動いている演出が途中で消えないように）
+  function patchRow(row, htmls) {
+    const tiles = [...row.children];
+    if (tiles.length !== htmls.length) {
+      row.innerHTML = htmls.join('');
+      return;
+    }
+    htmls.forEach((h, i) => {
+      const old = tiles[i];
+      const neu = el(h);
+      if (!neu || old.outerHTML === neu.outerHTML) return;
+      if (old.tagName !== neu.tagName) {
+        old.replaceWith(neu);
+        return;
+      }
+      for (const at of [...old.attributes]) if (!neu.hasAttribute(at.name)) old.removeAttribute(at.name);
+      for (const at of [...neu.attributes]) if (old.getAttribute(at.name) !== at.value) old.setAttribute(at.name, at.value);
+      if (old.innerHTML !== neu.innerHTML) old.innerHTML = neu.innerHTML;
+    });
+  }
 
-    Q('[data-row="0"]').innerHTML = SLOTS.map((slot) => {
-      const u = P(0).units[slot];
-      return battleMemberTile(u, { selected: actingSide === 0 && actingSlot === slot });
-    }).join('');
+  function renderRows() {
+    for (const p of [1, 0]) {
+      patchRow(Q(`[data-row="${p}"]`), SLOTS.map((slot) =>
+        battleMemberTile(P(p).units[slot], { selected: actingSide === p && actingSlot === slot })));
+    }
   }
 
   function renderBars() {
@@ -484,6 +501,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
   }
 
   async function runAutoLoop() {
+    if (phase === 'over' || st.winner !== null) return; // 開始演出のあいだに降参していたら始めない
     phase = 'auto';
     renderAll('オート進行中！好きなタイミングで★必殺をタップ');
 
@@ -614,7 +632,8 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
       burst(fx, r.width / 2, r.height / 2, { n: 26, spread: r.width * 0.55, life: 1100 });
     }
     await new Promise((r) => setTimeout(r, 1450));
-    if (!alive) return;
+    if (!alive || reported) return;
+    reported = true; // 結果を記録するのは 1 回だけ
     app.battleDone({ cpu, heroId, mode, winner: w, st, party, spotId, surrendered });
   }
 
@@ -629,7 +648,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
   }
 
   function showHeroSheet() {
-    return trackSheet(openSheet(`<div class="spot-detail" style="--sc:${hero.color}">
+    return trackSheet(openSheet(`<div class="spot-detail" style="--sc:${hero.color};--hc:${hero.color}">
       <div class="sd-head">
         <div class="hb-face lg">${photoHTML(hero.art, { eager: true })}</div>
         <div><h2>${esc(hero.name)}（リーダー）</h2><p>${esc(hero.passive)}</p></div>
@@ -679,11 +698,11 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         showRules();
       } else if (m === 'give') {
         const ok = await confirmBox('こうさんしますか？', mode === 'challenge' ? '負けになり、5人抜きチャレンジは終わります。' : 'この対戦は負けになります。', 'こうさん', 'やめる', true);
-        if (!ok) return;
-        await sh.close();
-        if (phase === 'over') return;
+        if (!ok || !alive || phase === 'over' || st.winner !== null) return;
+        // シートを閉じる前に勝敗を決めておく（閉じた瞬間にオート進行が動き出さないように）
         surrendered = true;
-        if (alive) await runEvents(() => surrender(st, 0));
+        surrender(st, 0);
+        await sh.close();
         finish();
       }
     });
@@ -732,11 +751,11 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     } else {
       await wait(420);
     }
-    if (!alive) return;
+    if (!alive || phase === 'over') return;
     sfx('turn');
     const sub = myCombo ? `${spot.desc} ／ ${myCombo.badge}発動！` : spot.desc;
     await banner(`${spot.emoji} ${esc(spot.name)}`, esc(sub), 'me');
-    if (!alive) return;
+    if (!alive || phase === 'over') return;
     runAutoLoop();
   })();
 

@@ -228,7 +228,7 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
       const dl = e.target.closest('[data-del]');
       if (sv) {
         const i = +sv.dataset.save;
-        if (s.saved[i] && !(await confirmBox('上書きしますか？', `「${esc(s.saved[i].name)}」は消えます。`))) return;
+        if (s.saved[i] && !(await confirmBox('上書きしますか？', `「${s.saved[i].name}」は消えます。`))) return;
         s.saved[i] = {
           name: ctx.name,
           heroId: ctx.heroId,
@@ -251,7 +251,7 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
         app.go('deck', { from: 'saved', mode: 'free' });
       } else if (dl) {
         const i = +dl.dataset.del;
-        if (!(await confirmBox('消しますか？', `保存した「${esc(s.saved[i].name)}」を消します。`, '消す', 'やめる', true))) return;
+        if (!(await confirmBox('消しますか？', `保存した「${s.saved[i].name}」を消します。`, '消す', 'やめる', true))) return;
         s.saved[i] = null;
         app.save();
         sh.body.innerHTML = render();
@@ -271,7 +271,9 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
     const a = b.dataset.act;
     sfx('tap');
     if (a === 'back') {
+      // 来た画面へもどる（ライバルえらび・結果から開いたときはそこへ）
       if (pickMode && !challenge) app.go('select');
+      else if (!pickMode && from === 'select') app.go('select');
       else app.go('title');
     } else if (a === 'hero') {
       openSheet(`<h2>リーダー：${esc(hero?.name || '')}</h2>

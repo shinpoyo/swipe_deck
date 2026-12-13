@@ -8,7 +8,7 @@ import { aliveUnits, findMvp } from './engine.js';
 import { randomSeed } from './util.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
-import { motion, toast, openSheet, confirmBox, esc } from './ui/dom.js';
+import { motion, toast, openSheet, confirmBox, closeAllSheets } from './ui/dom.js';
 import { ICON } from './ui/icons.js';
 
 import titleScreen from './screens/title.js';
@@ -55,21 +55,37 @@ export const app = {
     document.documentElement.classList.toggle('reduce', motion.reduce);
   },
 
+  navId: 0,
+
   go(name, params = {}) {
     const root = document.getElementById('app');
-    if (this.cur?.unmount) {
+    const prev = this.cur;
+    this.cur = null;
+    if (prev?.unmount) {
       try {
-        this.cur.unmount();
+        prev.unmount();
       } catch (e) {
         console.error(e);
       }
     }
+    closeAllSheets(); // 前の画面で開いていたシートを残さない
+    const id = ++this.navId;
     root.textContent = '';
     const sec = document.createElement('section');
     sec.className = `screen scr-${name}`;
     root.append(sec);
-    this.cur = SCREENS[name](sec, params, this) || {};
-    this.cur.name = name;
+    const cur = SCREENS[name](sec, params, this) || {};
+    // 画面をつくっている途中で別の画面へ移ったときは、あとから上書きしない
+    if (id !== this.navId) {
+      try {
+        cur.unmount?.();
+      } catch (e) {
+        console.error(e);
+      }
+      return;
+    }
+    cur.name = name;
+    this.cur = cur;
     window.scrollTo(0, 0);
   },
 
@@ -112,7 +128,7 @@ export const app = {
 
   async startNew(mode = 'free') {
     if (this.s.run) {
-      const ok = await confirmBox('はじめからにしますか？', `${esc(this.runLabel())}は消えます。`, 'はじめから', 'やめる', true);
+      const ok = await confirmBox('はじめからにしますか？', `${this.runLabel()}は消えます。`, 'はじめから', 'やめる', true);
       if (!ok) return;
       this.s.run = null;
       this.save();
@@ -166,7 +182,8 @@ export const app = {
 
   draftDone() {
     const r = this.s.run;
-    const d = r.draft;
+    const d = r?.draft;
+    if (!d) return; // 連打などで 2 回目に来たときは何もしない
     const picks = d.picks.map((p) => ({ id: p.id, sup: p.sup, k: p.k }));
     if (r.mode === 'challenge' && r.phase === 'bonus') {
       r.pool.push(...picks);

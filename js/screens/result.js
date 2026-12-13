@@ -156,7 +156,7 @@ export default function resultScreen(root, r, app) {
       case 'again-ch': app.startNew('challenge'); break;
       case 'keep': {
         if (app.s.current) {
-          const ok = await confirmBox('いまの候補を入れかえますか？', `「${esc(app.s.current.name)}」は消えます（保存したチームは残ります）。`, '入れかえる');
+          const ok = await confirmBox('いまの候補を入れかえますか？', `「${app.s.current.name}」は消えます（保存したチームは残ります）。`, '入れかえる');
           if (!ok) return;
         }
         const d = ch.keep;

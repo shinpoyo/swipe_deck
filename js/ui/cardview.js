@@ -15,7 +15,8 @@ export function tagPill(tagId, compact = false) {
 }
 
 function fmtSkill(line) {
-  return esc(line).replace(/([+-]?\d+)/g, '<strong>$1</strong>');
+  // 「1.5 倍」のような小数も 1 つの数として太字にする
+  return esc(line).replace(/([+-]?\d+(?:\.\d+)?)/g, '<strong>$1</strong>');
 }
 
 /**

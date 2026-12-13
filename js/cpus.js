@@ -38,7 +38,7 @@ export const CPUS = [
   {
     id: 'aqua',
     name: 'ナギサ',
-    age: 25,
+    age: 26,
     title: 'マリンモデル',
     area: '湘南・10km',
     tag: 'active',
@@ -69,8 +69,8 @@ export const CPUS = [
   {
     id: 'garm',
     name: 'レオ',
-    age: 28,
-    title: 'パーソナルトレーナー',
+    age: 29,
+    title: 'ジムオーナー',
     area: '恵比寿・2km',
     tag: 'active',
     level: 'normal',

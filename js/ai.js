@@ -28,7 +28,8 @@ export function shouldUseSp(st, pi, level = 'normal', rnd = Math.random) {
   if (st.winner !== null || st.active !== pi || st.players[pi].spUsed) return false;
   const my = aliveUnits(st, pi);
   const op = aliveUnits(st, 1 - pi);
-  const hpRatio = my.reduce((a, u) => a + u.hp, 0) / Math.max(1, st.players[pi].units.reduce((a, u) => a + u.maxHp, 0));
+  // 体力の割合は「生きている味方」だけで見る（倒れた味方の分まで数えると、満タンでも減っているように見えるため）
+  const hpRatio = my.reduce((a, u) => a + u.hp, 0) / Math.max(1, my.reduce((a, u) => a + u.maxHp, 0));
 
   if (level === 'easy') {
     return st.round >= 3 && (hpRatio < 0.65 || rnd() < 0.35);
@@ -37,10 +38,13 @@ export function shouldUseSp(st, pi, level = 'normal', rnd = Math.random) {
   const sim = cloneState(st);
   useHeroSp(sim, pi);
   if (sim.winner === pi || aliveUnits(sim, 1 - pi).length < op.length) return true;
-  if (level === 'normal') return st.round >= 2 && (hpRatio < 0.72 || st.round >= 3);
-  // hard: 2ラウンド目以降、盤面得が大きいか体力が減ったら発動
+  // 盤面がどれだけ良くなるか（全員満タンで回復必殺を撃っても、ほとんど増えない）
   const gain = evalState(sim, pi) - evalState(st, pi);
-  return st.round >= 2 && (gain >= 22 || hpRatio < 0.75 || st.round >= 3);
+  // 最後の 1 人になったり、試合が長引いたら出し惜しみしない
+  if (my.length === 1 || st.round >= 7) return gain > 0;
+  if (level === 'normal') return st.round >= 2 && ((hpRatio < 0.72 && gain >= 6) || (st.round >= 3 && gain >= 12));
+  // hard: 2ラウンド目以降、盤面得が大きいか、体力が減っていて効果があるときに発動
+  return st.round >= 2 && (gain >= 22 || (hpRatio < 0.75 && gain >= 8) || (st.round >= 4 && gain >= 14));
 }
 
 /**

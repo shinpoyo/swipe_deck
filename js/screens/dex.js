@@ -51,7 +51,9 @@ export default function dexScreen(root, params, app) {
           return unknownCard(c.id, { locked, attrs: `data-unknown="1"${locked ? ' data-locked="1"' : ''}` });
         }
         const marks = `<span class="dx-marks">${s.dex.got[c.id] ? `<i class="g">${ICON.heart}</i>` : ''}${s.dex.sup[c.id] ? `<i class="s">${ICON.star}</i>` : ''}</span>`;
-        return thumbCard(c.id, false, { extra: marks, attrs: 'role="button" tabindex="0"' });
+        // SUPER タブでは SUPER LIKE 版のカードを見せる
+        const sup = tab === 'sup';
+        return thumbCard(c.id, sup, { extra: marks, attrs: `role="button" tabindex="0" data-sup="${sup ? 1 : 0}"` });
       })
       .join('');
   }
@@ -70,7 +72,7 @@ export default function dexScreen(root, params, app) {
         return;
       }
       sfx('tap');
-      showCardDetail(id, false, { toggle: true });
+      showCardDetail(id, t.dataset.sup === '1', { toggle: true });
     },
   });
 

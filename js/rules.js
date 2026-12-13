@@ -137,7 +137,7 @@ export const HEROES = Object.freeze([
     passive: '✨トレンド仲間の魅力 +2・ハート +3',
     sp: {
       name: '主役オーラ全開',
-      desc: '最もハートが高い相手に 9 ダメージ ＆ 味方全員にガード',
+      desc: '最もハートが高い相手に 9 ダメージ（ガード無視）＆ 味方全員にガード',
       op: 'snipeGuard',
       dmg: 9,
     },
@@ -171,7 +171,7 @@ export const SPOTS = Object.freeze([
   {
     id: 'daikanyama_cafe', name: '代官山カフェ', emoji: '☕', color: '#f59e0b',
     rule: { op: 'tagAtkHeal', tag: 'cafe', atk: 2, heal: 2 },
-    desc: '☕カフェは魅力 +2・毎ターンHP +2',
+    desc: '☕カフェは魅力 +2・2ターンごとにHP +2',
   },
   {
     id: 'roppongi_bar', name: '六本木バー', emoji: '🍸', color: '#8b5cf6',
@@ -201,7 +201,7 @@ export const SPOTS = Object.freeze([
   {
     id: 'harajuku', name: '原宿スイーツ街', emoji: '🎀', color: '#fb7185',
     rule: { op: 'endHealAll', heal: 2 },
-    desc: '毎ターン終了時 全員のHP +2',
+    desc: '2ターンごとに 全員のHP +2',
   },
   {
     id: 'museum', name: '現代美術館', emoji: '🎨', color: '#a855f7',
@@ -216,7 +216,7 @@ export const SPOTS = Object.freeze([
   {
     id: 'rooftop', name: 'ルーフトップ', emoji: '🌇', color: '#ea580c',
     rule: { op: 'endGrowAll', atk: 1 },
-    desc: '毎ターン終了時 全員の魅力 +1',
+    desc: '2ターンごとに 全員の魅力 +1',
   },
 ]);
 
@@ -232,5 +232,5 @@ export const SKILLS = Object.freeze({
   guard: { name: '鉄壁ガード', badge: 'ガード', desc: 'アピールしつつ、自分に🛡️ガード（次ダメージ半減＆味方をかばう）。' },
   combo: { name: '相性コンボ', badge: '相性◎', desc: '同じ趣味タグの味方かリーダーがいると魅力アップ。' },
   drain: { name: 'ハート泥棒', badge: '吸収', desc: 'アピールしつつ、自分のハートを回復。' },
-  snipe: { name: '一点突破', badge: '貫通', desc: '相手の🛡️ガードを無視して好きな 1 人をねらえる。' },
+  snipe: { name: '一点突破', badge: '貫通', desc: '相手の🛡️ガードを無視してアピールできる。' },
 });

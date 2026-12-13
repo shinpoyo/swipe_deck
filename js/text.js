@@ -42,12 +42,12 @@ export function synergyLine(sy) {
       if (sy.heal) parts.push(`ハート +${sy.heal}`);
       return `相手を沼らせるたび自分の${parts.join('・')}`;
     }
-    case 'onDebuffFollow': return `相手を沼らせるたび自動で ${n} 追撃`;
+    case 'onDebuffFollow': return `相手を沼らせるたび自動で ${n} 追撃（ガード無視）`;
     case 'debuffMult': return `沼らせ中の相手へのアピール ${sy.mult} 倍`;
     case 'perDebuffAtk': return `沼らせ中の相手 1 人につき全体 +${n}`;
     case 'copyMaxAtk': return '味方で一番高い魅力をコピーしてアピール';
     case 'onBuffSelf': return `味方の魅力が上がるたび自分の魅力 +${n}`;
-    case 'sweepFollow': return `味方が全体アピールすると最小HPの敵に ${n} 追撃`;
+    case 'sweepFollow': return `味方が全体アピールすると最小HPの敵に ${n} 追撃（ガード無視）`;
     case 'sameTagBoostDouble': return '同じ趣味の仲間への応援が 2 倍';
     case 'onSweepAtk': return `全体アピールで 2 人以上に当てると魅力 +${n}`;
     case 'onGuardHitBuff': return `🛡️ガードで受けると味方全員の魅力 +${n}`;

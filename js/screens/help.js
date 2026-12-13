@@ -27,7 +27,7 @@ export default function helpScreen(root, params, app) {
         <ul>
           <li>最初に 5 人の中から自分の <b>リーダー</b> を 1 人えらびます。</li>
           <li><b>💖 相性パッシブ</b>：リーダーと同じ趣味タグの仲間を連れていくと、バトルで<b>魅力 +${RULES.heroMatchAtk}・ハート +${RULES.heroMatchHp}</b>！</li>
-          <li><b>★ 必殺アピール</b>：試合中 1 回だけ、自分のターンにいつでも追加発動できる切り札です。</li>
+          <li><b>★ 必殺アピール</b>：試合中 1 回だけ使える切り札。ボタンを押すと、次の自分の番のはじめに発動します（演出中でも予約できます）。</li>
         </ul>
       </section>
 
@@ -42,6 +42,7 @@ export default function helpScreen(root, params, app) {
           <li>${DRAFT.size} 人と出会い、気に入った人を最大 <b>${DRAFT.maxPicks} 人</b>までマッチ候補にキープできます。</li>
           <li><b>SUPER LIKE（${DRAFT.supers} 回だけ）</b>で選んだ本命は<b>魅力 +${RULES.superAtk}・ハート +${RULES.superHp}</b> に加え、スキルや連携も強化された特別版！</li>
           <li><b>💖 相性◎</b> がついている人はリーダーと同じ趣味タグの目印です。</li>
+          <li>まちがえたら <b>${ICON.undo}もどす</b> で、ひとつ前の人にやりなおせます（${DRAFT.undos} 回まで）。</li>
         </ul>
       </section>
 
@@ -61,7 +62,8 @@ export default function helpScreen(root, params, app) {
         <ul>
           <li>バトルは<b>オート進行</b>！あなたが選んだ 3 人が、掛け合いシナジーを活かして自動でアピールします。</li>
           <li>行動したメンバーは次のターンだけ<b>休憩中</b>になります（残り 1 人なら連続行動OK）。</li>
-          <li><b>相手 3 人のハートを全員 0</b> にすれば勝利！ここぞの場面で下の<b>★ 必殺アピール</b>をタップしよう（演出中でも予約できます）。</li>
+          <li><b>相手 3 人のハートを全員 0</b> にすれば勝利！ここぞの場面で下の<b>★ 必殺アピール</b>をタップしよう。</li>
+          <li>${RULES.turnLimit} ターンで決着しないときは、残った人数 → 残りハートの多いほうが勝ちです。</li>
           <li>右の <b>1x / 2x</b> で倍速切替、メンバーをタップすると一時停止して詳しいスキル・連携を確認できます。</li>
         </ul>
       </section>
@@ -77,7 +79,7 @@ export default function helpScreen(root, params, app) {
       <section class="panel hs">
         <h2>${ICON.flag} モード</h2>
         <dl class="modes">
-          <dt>スワイプで出会う → デート対決</dt><dd>リーダー選択＋${DRAFT.size} 人スワイプで候補を集め、${CPUS.length} 人のライバルと対戦。初勝利でごほうびキャラが解放されます。</dd>
+          <dt>スワイプで出会う</dt><dd>リーダー選択＋${DRAFT.size} 人スワイプで候補を集め、${CPUS.length} 人のライバルと対戦。初勝利でごほうびキャラが解放されます。</dd>
           <dt>5 人抜きチャレンジ</dt><dd>新しい出会いで ${CPUS.length} 人に連続挑戦！勝つたびに<b>ボーナス出会い</b>（${BONUS_DRAFT.size} 人から最大 ${BONUS_DRAFT.maxPicks} 人）で候補を追加できます。</dd>
         </dl>
       </section>

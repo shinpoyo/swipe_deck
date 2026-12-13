@@ -99,7 +99,7 @@ export function openSheet(inner, { cls = '', dismissable = true, label = '' } = 
     dismissable,
     closed,
     async close(value) {
-      if (api.done) return;
+      if (api.done) return closed;
       api.done = true;
       const i = openStack.indexOf(api);
       if (i >= 0) openStack.splice(i, 1);
@@ -129,10 +129,15 @@ export function openSheet(inner, { cls = '', dismissable = true, label = '' } = 
  * 確認ダイアログ
  * @returns {Promise<string|null>} 押したボタンの value（とじたら null）
  */
+/** 開いているシートをすべて閉じる（画面を移るときに、前の画面のシートを残さないため） */
+export function closeAllSheets() {
+  for (const s of [...openStack]) s.close(null);
+}
+
 export function ask({ title = '', text = '', buttons = [{ label: 'OK', value: 'ok', kind: 'primary' }], dismissable = true, cls = '' }) {
   const inner = `<div class="ask">
     ${title ? `<h2>${esc(title)}</h2>` : ''}
-    ${text ? `<p>${text}</p>` : ''}
+    ${text ? `<p>${esc(text)}</p>` : ''}
     <div class="ask-btns">${buttons
       .map((b) => `<button type="button" class="btn ${b.kind || 'plain'}" data-v="${esc(b.value)}">${esc(b.label)}</button>`)
       .join('')}</div>
@@ -201,6 +206,9 @@ export function pressable(root, sel, { tap, long, ms = 430 }) {
     cancel();
     target = null;
   });
+  // 指を離したら長押しの待ちをやめる（click が来ない離し方でも、あとから勝手に開かないように）
+  root.addEventListener('pointerup', () => cancel());
+  root.addEventListener('pointerleave', () => cancel());
   root.addEventListener('click', (e) => {
     const t = e.target.closest(sel);
     if (!t || !root.contains(t)) return;

@@ -13,6 +13,7 @@
 import { RULES, SPOTS, SPOT_MAP } from './rules.js';
 import { effectiveStats, partyCombo } from './deck.js';
 import { clone } from './util.js';
+import { CARD_MAP } from './cards.js';
 
 const SLOTS = [0, 1, 2];
 const CHAIN_LIMIT = 16;
@@ -107,7 +108,8 @@ export function createBattle({ parties, heroes, spotId = null, first = 0, rnd = 
         slot,
         name: eff.name,
         tag: eff.tag,
-        cardAtk: eff.baseAtk,
+        // 全体アピールの「上乗せ」計算用。SUPER LIKE の強化も上乗せに入るよう、強化前のカードの魅力を持つ
+        cardAtk: CARD_MAP[eff.id]?.atk ?? eff.baseAtk,
         baseAtk: eff.atk,
         atk: eff.atk,
         maxHp: eff.hp,
@@ -140,6 +142,7 @@ export function createBattle({ parties, heroes, spotId = null, first = 0, rnd = 
     first,
     winner: null,
     chain: 0,
+    chainBy: [0, 0],
     chainGuard: 0,
     players,
     ev: [],
@@ -229,7 +232,10 @@ export function previewDamage(st, pi, u, target = null) {
 /** 掛け合い連鎖の発動を記録・通知 */
 function emitChain(st, u, label) {
   if (st.chainGuard >= CHAIN_LIMIT) return false;
-  st.chain++;
+  // 連鎖の数は陣営ごとに数える（相手のガード反撃が自分の連鎖数に混ざらないように）
+  if (!Array.isArray(st.chainBy)) st.chainBy = [0, 0];
+  st.chainBy[u.owner]++;
+  st.chain = st.chainBy[u.owner];
   st.chainGuard++;
   st.stats[u.owner].chains++;
   emit(st, { t: 'synergy', p: u.owner, slot: u.slot, name: u.name, label, chain: st.chain });
@@ -263,13 +269,16 @@ function dealDamage(st, attacker, target, rawDmg, { ignoreGuard = false } = {}) 
     target.debuff = 0;
     ko = true;
     emit(st, { t: 'ko', p: target.owner, slot: target.slot, name: target.name });
+    // 残り 1 人になったら休憩はなし（休憩中の表示も消す）
+    const left = aliveUnits(st, target.owner);
+    if (left.length === 1) left[0].rest = false;
   }
 
   // ガードで受けたときの掛け合い（ダイチ・ハヤト）
   if (guarded && target.alive && target.synergy?.op === 'onGuardHitBuff') {
     if (emitChain(st, target, 'かばい応援！')) {
       const n = target.synergy.n || 1;
-      buffBatch(st, target.owner, aliveUnits(st, target.owner).map((a) => ({ u: a, n })), { fromSynergy: true });
+      buffBatch(st, target.owner, aliveUnits(st, target.owner).map((a) => ({ u: a, n })));
     }
   }
 
@@ -284,20 +293,18 @@ function applyBuffRaw(st, u, n) {
 }
 
 /** 魅力アップをまとめて適用し、注目アップ・応援いやし等の掛け合いを連鎖させる */
-function buffBatch(st, pi, entries, { isBoostSkill = false, fromSelfReaction = false } = {}) {
+function buffBatch(st, pi, entries, { isBoostSkill = false } = {}) {
   const buffed = [];
   for (const { u, n } of entries) {
     if (applyBuffRaw(st, u, n)) buffed.push(u);
   }
   if (!buffed.length || st.chainGuard >= CHAIN_LIMIT) return;
 
-  // 他の味方が魅力アップしたときの掛け合い（ミナト）
-  if (!fromSelfReaction) {
-    for (const a of aliveUnits(st, pi)) {
-      if (a.synergy?.op === 'onBuffSelf' && buffed.some((b) => b !== a)) {
-        if (emitChain(st, a, '注目アップ！')) {
-          applyBuffRaw(st, a, a.synergy.n || 1);
-        }
+  // 他の味方が魅力アップしたときの掛け合い（ミナト）。自分への上乗せは applyBuffRaw なので、ここから先へは連鎖しない
+  for (const a of aliveUnits(st, pi)) {
+    if (a.synergy?.op === 'onBuffSelf' && buffed.some((b) => b !== a)) {
+      if (emitChain(st, a, '注目アップ！')) {
+        applyBuffRaw(st, a, a.synergy.n || 1);
       }
     }
   }
@@ -418,6 +425,7 @@ function checkWin(st) {
 
 function applyEndOfRound(st) {
   st.chain = 0;
+  st.chainBy = [0, 0];
   st.chainGuard = 0;
   const spot = SPOT_MAP[st.spotId];
   if (spot) {
@@ -463,6 +471,7 @@ export function actUnit(st, pi, slot, targetSlot) {
   if (!legal.includes(targetSlot)) return [];
 
   st.chain = 0;
+  st.chainBy = [0, 0];
   st.chainGuard = 0;
 
   const u = st.players[pi].units[slot];
@@ -487,8 +496,9 @@ export function actUnit(st, pi, slot, targetSlot) {
     const enemies = aliveUnits(st, 1 - pi);
     const hitDebuffed = u.synergy?.op === 'debuffMult' && enemies.some((e) => e.debuff > 0);
     if (hitDebuffed) emitChain(st, u, `沼ブレイク ×${u.synergy.mult}！`);
-    for (const e of enemies) {
-      const dmg = previewDamage(st, pi, u, e);
+    // 先に全員分のダメージを決めてから当てる（途中でだれかが倒れても、残りへのダメージが変わらないように）
+    const plan = enemies.map((e) => ({ e, dmg: previewDamage(st, pi, u, e) }));
+    for (const { e, dmg } of plan) {
       const res = dealDamage(st, u, e, dmg, { ignoreGuard: false });
       if (res.dealt > 0) sweepHits++;
       if (res.ko) mainKo = true;
@@ -558,7 +568,8 @@ export function actUnit(st, pi, slot, targetSlot) {
       const enemies = aliveUnits(st, 1 - pi);
       if (enemies.length) {
         const prefer = st.players[1 - pi].units[targetSlot];
-        const tgt = prefer && prefer.alive ? prefer : enemies[0];
+        // ねらった相手が倒れていたら、ほかの相手へ（ガード持ちがいればそちらを優先）
+        const tgt = prefer && prefer.alive ? prefer : (enemies.find((e) => e.guard) || enemies[0]);
         if (emitChain(st, a, '息ぴったり追撃！')) {
           dealDamage(st, a, tgt, sy.n || 2, { ignoreGuard: false });
         }
@@ -610,6 +621,7 @@ export function actUnit(st, pi, slot, targetSlot) {
     st.winner = a0.length !== a1.length
       ? (a0.length > a1.length ? 0 : 1)
       : (hp0 !== hp1 ? (hp0 > hp1 ? 0 : 1) : 'draw');
+    st.turn = RULES.turnLimit; // 記録するターン数は上限のまま（25 にしない）
     emit(st, { t: 'end', winner: st.winner, byLimit: true });
     return flush(st);
   }
@@ -625,6 +637,7 @@ export function useHeroSp(st, pi) {
   if (pl.spUsed || !pl.hero?.sp) return [];
 
   st.chain = 0;
+  st.chainBy = [0, 0];
   st.chainGuard = 0;
 
   pl.spUsed = true;

@@ -7,12 +7,22 @@ let noiseBuf = null;
 
 export function setSound(on) {
   enabled = !!on;
+  // 音を切ったら、鳴っている途中のジングルもすぐ止める
+  if (master && ctx) {
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setValueAtTime(enabled ? 0.42 : 0, ctx.currentTime);
+    } catch {
+      // 何もしない
+    }
+  }
 }
 
 /** 最初のタップで呼ぶ（ブラウザは操作のあとでないと音を出せない） */
 export function unlock() {
   if (ctx) {
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    // iPhone では電話や別アプリのあと 'interrupted' になる。そのときも鳴るように戻す
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     return;
   }
   try {
@@ -20,7 +30,7 @@ export function unlock() {
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = 0.42;
+    master.gain.value = enabled ? 0.42 : 0;
     master.connect(ctx.destination);
     const len = Math.floor(ctx.sampleRate * 0.5);
     noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -72,7 +82,6 @@ export function sfx(name, step = 0) {
   switch (name) {
     case 'tap': tone(880, t, 0.05, { type: 'triangle', vol: 0.12 }); break;
     case 'select': tone(660, t, 0.07, { type: 'triangle', vol: 0.16, to: 990 }); break;
-    case 'swipe': noise(t, 0.18, { vol: 0.16, f: 700, to: 2600 }); break;
     case 'like':
       noise(t, 0.14, { vol: 0.12, f: 900, to: 2600 });
       notes(t + 0.03, [784, 1175], 0.07, { type: 'triangle', vol: 0.2 });
@@ -90,21 +99,12 @@ export function sfx(name, step = 0) {
     case 'rare':
       notes(t, [1047, 1319, 1568, 2093], 0.06, { type: 'sine', vol: 0.16, dur: 0.3 });
       break;
-    case 'draw': noise(t, 0.07, { vol: 0.09, f: 3000, q: 1.2 }); break;
-    case 'play':
-      tone(220, t, 0.12, { type: 'sine', vol: 0.3, to: 110 });
-      noise(t, 0.08, { vol: 0.08, f: 1200 });
-      break;
     case 'spell':
       notes(t, [660, 880, 1320], 0.05, { type: 'sine', vol: 0.14, dur: 0.2 });
       break;
     case 'hit':
       noise(t, 0.12, { vol: 0.26, f: 900, to: 300, q: 0.7 });
       tone(160, t, 0.12, { type: 'square', vol: 0.08, to: 70 });
-      break;
-    case 'hero':
-      noise(t, 0.2, { vol: 0.3, f: 600, to: 150, q: 0.6 });
-      tone(120, t, 0.2, { type: 'sine', vol: 0.3, to: 50 });
       break;
     case 'block': tone(1400, t, 0.12, { type: 'square', vol: 0.06, to: 1800 }); break;
     case 'heal': notes(t, [660, 990, 1320], 0.06, { type: 'sine', vol: 0.12 }); break;
