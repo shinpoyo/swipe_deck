@@ -19,13 +19,24 @@ export function empty() {
     dex: { seen: {}, got: {}, sup: {} },
     rec: { drafts: 0, battles: 0, wins: 0, losses: 0, draws: 0, best: 0, clears: 0 },
     tips: { draft: false, party: false, battle: false },
-    settings: { sound: true, fast: false, reduce: false },
+    settings: { sound: true, speed: 'slow', reduce: false },
   };
 }
 
 // ---- 壊れたデータや、今はないカード・場所を読みこんでも止まらないように整える（キー名は変えない）
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+const SPEED_IDS = ['slow', 'normal', 'fast'];
+
+/** 設定。前の「対戦をはやく（fast）」は、オンなら「はやい」、オフなら「ゆっくり」にする */
+function cleanSettings(v, base) {
+  const old = isObj(v) ? v : {};
+  const s = { ...base, ...old };
+  if (!SPEED_IDS.includes(old.speed)) s.speed = old.fast === true ? 'fast' : base.speed;
+  delete s.fast;
+  return s;
+}
 
 function idList(v, map) {
   return Array.isArray(v) ? [...new Set(v.filter((id) => typeof id === 'string' && map[id]))] : [];
@@ -113,7 +124,7 @@ export function load() {
       },
       rec: { ...base.rec, ...(d.rec || {}) },
       tips: { ...base.tips, ...(d.tips || {}) },
-      settings: { ...base.settings, ...(d.settings || {}) },
+      settings: cleanSettings(d.settings, base.settings),
     };
   } catch {
     return base;

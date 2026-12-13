@@ -16,7 +16,7 @@ import { photoHTML } from '../art.js';
 import { battleMemberTile } from '../ui/cardview.js';
 import { showCardDetail } from '../ui/detail.js';
 import { ICON } from '../ui/icons.js';
-import { el, esc, anim, wait, dur, openSheet, confirmBox, burst, centerOf, motion } from '../ui/dom.js';
+import { el, esc, anim, wait, dur, openSheet, confirmBox, burst, centerOf, motion, speedOf, nextSpeed } from '../ui/dom.js';
 import { sfx } from '../audio.js';
 import { cpuFace } from './select.js';
 
@@ -210,10 +210,10 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     opSp.innerHTML = P(1).spUsed ? '<span>必殺 使用済</span>' : `<span>★ ${esc(cpu.sp.name)}</span>`;
 
     const speedBtn = Q('[data-act="speed"]');
-    const fast = !!app.s.settings.fast;
-    speedBtn.textContent = fast ? '2x' : '1x';
-    speedBtn.classList.toggle('on', fast);
-    speedBtn.setAttribute('aria-pressed', fast ? 'true' : 'false');
+    const sp = speedOf(app.s.settings.speed);
+    speedBtn.textContent = sp.label;
+    speedBtn.classList.toggle('on', sp.id !== 'slow');
+    speedBtn.setAttribute('aria-label', `対戦のスピード：${sp.name}（タップで切り替え）`);
 
     const spBtn = Q('[data-act="hero-sp"]');
     const used = P(0).spUsed || st.players[0].spUsed;
@@ -596,9 +596,15 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     }
   }
 
+  /** バトル中の動きの長さを、スピード設定に合わせる */
+  function applyPace() {
+    motion.scale = speedOf(app.s.settings.speed).pace;
+  }
+
   function toggleSpeed() {
-    app.s.settings.fast = !app.s.settings.fast;
+    app.s.settings.speed = nextSpeed(app.s.settings.speed);
     app.applySettings();
+    applyPace();
     app.save();
     sfx('tap');
     renderBars();
@@ -669,7 +675,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
         <p><b>相手の 3 人のハートを全員 0</b> にしたら勝ち！</p>
         <p>バトルは<b>オート進行</b>！あなたが選んだ 3 人が、掛け合いシナジーを活かして自動でアピールします。</p>
         <p>下のリーダーバーにある <b>★ 必殺アピール</b> は試合中 1 回だけ、好きなタイミングでタップ可能！演出中に押しても予約され、次の自分の番で最優先発動します。</p>
-        <p>メンバーをタップすると進行を一時停止して詳しいスキル・連携を確認できます。右の <b>1x / 2x</b> で再生スピードも切替OK！</p>
+        <p>メンバーをタップすると進行を一時停止して詳しいスキル・連携を確認できます。右の <b>1x / 2x / 3x</b> でスピードも切り替えOK（1x がいちばんゆっくり）！</p>
       </div>
       <button class="btn primary wide" type="button" data-x>わかった</button>`, { label: '対戦のルール' }));
   }
@@ -678,7 +684,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
     const s = app.s.settings;
     const render = () => `<h2>メニュー</h2>
       <div class="menu-list">
-        <button class="btn wide" type="button" data-m="fast">${ICON.fast}対戦のはやさ：${s.fast ? '2x（はやい）' : '1x（ふつう）'}</button>
+        <button class="btn wide" type="button" data-m="fast">${ICON.fast}対戦のスピード：${speedOf(s.speed).label}（${speedOf(s.speed).name}）</button>
         <button class="btn wide" type="button" data-m="sound">${s.sound ? ICON.soundOn : ICON.soundOff}効果音：${s.sound ? 'あり' : 'なし'}</button>
         <button class="btn wide" type="button" data-m="rules">${ICON.question}対戦のルール</button>
         <button class="btn danger wide" type="button" data-m="give"${phase === 'over' ? ' disabled' : ''}>${ICON.flag}こうさんする</button>
@@ -689,8 +695,10 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
       if (!b) return;
       const m = b.dataset.m;
       if (m === 'fast' || m === 'sound') {
-        s[m] = !s[m];
+        if (m === 'fast') s.speed = nextSpeed(s.speed);
+        else s.sound = !s.sound;
         app.applySettings();
+        applyPace();
         app.save();
         renderBars();
         sh.body.innerHTML = render();
@@ -741,6 +749,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
   // ------------------------------------------------------------ 開始演出
 
   (async () => {
+    applyPace();
     renderAll();
     say(cpu.lines.start, 2400);
     if (!app.s.tips.battle) {
@@ -762,6 +771,7 @@ export default function battleScreen(root, { cpu, heroId, party, spotId, mode, s
   return {
     unmount() {
       alive = false;
+      app.applySettings(); // バトル以外の画面の動きの長さにもどす
       clearTimeout(sayTimer);
       if (spWake) spWake();
       pauseCount = 0;
