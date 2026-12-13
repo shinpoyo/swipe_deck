@@ -1191,6 +1191,19 @@ svg.ico { width: 1em; height: 1em; display: block; flex: none; }
 }
 .sw.on { background: var(--like); }
 .sw.on::after { transform: translateX(20px); }
+.set-speed { flex-wrap: wrap; }
+.set-speed > span { flex: 1 1 100%; }
+.seg { display: flex; width: 100%; padding: 3px; border-radius: 12px; background: var(--surface-2); gap: 3px; }
+.seg button {
+  flex: 1;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink2);
+  font: 700 13px var(--font);
+}
+.seg button.on { background: var(--like); color: #fff; box-shadow: 0 2px 8px rgba(255, 56, 100, .28); }
 .sheet h2 .ico { display: inline-block; vertical-align: -.14em; color: var(--like); }
 
 /* ================================================================ タイトル（マッチングアプリホーム） */

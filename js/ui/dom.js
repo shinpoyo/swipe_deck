@@ -17,8 +17,20 @@ export function el(html) {
 
 // ---------------------------------------------------------------- 動き
 
-/** scale：対戦のはやさ（はやい = 0.55）、reduce：動きを減らす */
+/** scale：動きの長さの倍率（バトル中はスピード設定の pace になる）、reduce：動きを減らす */
 export const motion = { scale: 1, reduce: false };
+
+/**
+ * 対戦のスピード。label はバトル画面のボタンの表示。
+ * pace：バトル中の動きと間の倍率（大きいほどゆっくり）。outside：バトル以外の画面の倍率
+ */
+export const SPEEDS = [
+  { id: 'slow', label: '1x', name: 'ゆっくり', pace: 1.6, outside: 1 },
+  { id: 'normal', label: '2x', name: 'ふつう', pace: 0.8, outside: 1 },
+  { id: 'fast', label: '3x', name: 'はやい', pace: 0.53, outside: 0.55 },
+];
+export const speedOf = (id) => SPEEDS.find((s) => s.id === id) || SPEEDS[0];
+export const nextSpeed = (id) => SPEEDS[(SPEEDS.indexOf(speedOf(id)) + 1) % SPEEDS.length].id;
 
 export const dur = (ms) => Math.round(ms * motion.scale * (motion.reduce ? 0.45 : 1));
 

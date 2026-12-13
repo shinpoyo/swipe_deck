@@ -34,3 +34,23 @@ test('JSON でないデータは空のセーブにもどる', () => {
   assert.equal(s.current, null);
   assert.deepEqual(s.beaten, []);
 });
+
+test('前の「対戦をはやく」の設定を、新しいスピードに引きつぐ', () => {
+  mem.set('swipedeck.v3', JSON.stringify({ settings: { sound: false, fast: true } }));
+  let s = load();
+  assert.equal(s.settings.speed, 'fast');
+  assert.equal(s.settings.sound, false);
+  assert.equal('fast' in s.settings, false);
+
+  mem.set('swipedeck.v3', JSON.stringify({ settings: { fast: false } }));
+  assert.equal(load().settings.speed, 'slow');
+
+  mem.set('swipedeck.v3', JSON.stringify({ settings: { speed: 'normal' } }));
+  assert.equal(load().settings.speed, 'normal');
+
+  mem.set('swipedeck.v3', JSON.stringify({ settings: { speed: 'warp' } }));
+  assert.equal(load().settings.speed, 'slow');
+
+  mem.delete('swipedeck.v3');
+  assert.equal(load().settings.speed, 'slow');
+});

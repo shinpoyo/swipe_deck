@@ -8,7 +8,7 @@ import { aliveUnits, findMvp } from './engine.js';
 import { randomSeed } from './util.js';
 import * as store from './store.js';
 import * as audio from './audio.js';
-import { motion, toast, openSheet, confirmBox, closeAllSheets } from './ui/dom.js';
+import { motion, toast, openSheet, confirmBox, closeAllSheets, SPEEDS, speedOf } from './ui/dom.js';
 import { ICON } from './ui/icons.js';
 
 import titleScreen from './screens/title.js';
@@ -50,7 +50,7 @@ export const app = {
   applySettings() {
     const st = this.s.settings;
     audio.setSound(st.sound);
-    motion.scale = st.fast ? 0.55 : 1;
+    motion.scale = speedOf(st.speed).outside;
     motion.reduce = !!st.reduce || !!reduceQuery?.matches;
     document.documentElement.classList.toggle('reduce', motion.reduce);
   },
@@ -352,7 +352,8 @@ export const app = {
     const render = () => `<h2>${ICON.gear} 設定</h2>
       <div class="set-list">
         ${row('sound', '効果音', st.sound)}
-        ${row('fast', '対戦をはやく', st.fast, 'CPU の動きやアニメーションが速くなります')}
+        <div class="set-row set-speed"><span><b>対戦のスピード</b><small>バトルの進むはやさ。バトル中も右のボタンで変えられます</small></span>
+          <div class="seg" role="radiogroup" aria-label="対戦のスピード">${SPEEDS.map((sp) => `<button type="button" role="radio" data-speed="${sp.id}" aria-checked="${st.speed === sp.id}"${st.speed === sp.id ? ' class="on"' : ''}>${sp.name}</button>`).join('')}</div></div>
         ${row('reduce', '動きを減らす', st.reduce, 'ゆれ・回転などの演出をひかえめにします')}
       </div>
       <h3>データ</h3>
@@ -361,6 +362,15 @@ export const app = {
       <p class="muted small">SWIPE DECK v3</p>`;
     const sh = openSheet(render(), { cls: 'settings-wrap', label: '設定' });
     sh.el.addEventListener('click', async (e) => {
+      const sp = e.target.closest('[data-speed]');
+      if (sp) {
+        st.speed = sp.dataset.speed;
+        this.applySettings();
+        this.save();
+        sh.body.innerHTML = render();
+        audio.sfx('tap');
+        return;
+      }
       const b = e.target.closest('[data-set]');
       if (b) {
         const k = b.dataset.set;
