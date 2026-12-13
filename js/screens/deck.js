@@ -11,6 +11,7 @@ import { thumbCard } from '../ui/cardview.js';
 import { showCardDetail } from '../ui/detail.js';
 import { ICON } from '../ui/icons.js';
 import { esc, toast, openSheet, confirmBox, pressable, anim } from '../ui/dom.js';
+import { fitGrid } from '../ui/fit.js';
 import { sfx } from '../audio.js';
 import { clone } from '../util.js';
 import { cpuFace, starsHTML } from './select.js';
@@ -47,20 +48,23 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
   const rivalMembers = cpu ? cpuParty(cpu) : [];
   const rivalTag = cpu ? TAGS[cpu.tag] : null;
 
+  const sub = challenge
+    ? `5 人抜き ${ctx.stage + 1}/${CPUS.length} 戦目 ・ vs ${esc(cpu?.name || '')}`
+    : pickMode ? `vs ${esc(cpu.name)} ・ ${RULES.partySize} 人をタップ` : `${esc(hero?.name || '')}チーム（候補 ${ctx.pool.length} 人）`;
+
   root.innerHTML = `
-    <header class="hdr">
+    <header class="hdr dk-hdr">
       <button class="icon-btn" type="button" data-act="back" aria-label="もどる">${ICON.back}</button>
-      <h1>${pickMode ? '3 人をえらぶ' : 'マッチ候補'}<small>${pickMode ? `vs ${esc(cpu.name)} ・ 連れていく ${RULES.partySize} 人をタップ` : `${esc(hero?.name || '')}チーム（候補 ${ctx.pool.length} 人）`}</small></h1>
+      <h1>${pickMode ? '3 人をえらぶ' : 'マッチ候補'}<small>${sub}</small></h1>
       ${challenge || pickMode ? '' : `<button class="icon-btn" type="button" data-act="saved" aria-label="保存したチーム">${ICON.save}</button>`}
     </header>
-    ${challenge ? `<div class="dk-stage">5 人抜きチャレンジ <b>${ctx.stage + 1}</b>/${CPUS.length} 戦目 ・ 次の相手：<b>${esc(cpu?.name || '')}</b></div>` : ''}
 
     ${pickMode ? `
       <div class="pk-brief panel">
-        ${spot ? `<div class="pk-spot" style="--sc:${spot.color}">
+        ${spot ? `<button type="button" class="pk-spot" data-act="spot" style="--sc:${spot.color}">
           <span class="pk-spot-em">${spot.emoji}</span>
-          <div><b>今日のデート場所：${esc(spot.name)}</b><small>${esc(spot.desc)}</small></div>
-        </div>` : ''}
+          <span class="pk-spot-tx"><b>${esc(spot.name)}</b><small>${esc(spot.desc)}</small></span>
+        </button>` : ''}
         <div class="pk-rival" style="--cc:${cpu.color}">
           ${cpuFace(cpu, 'sm')}
           <div class="pk-rv-info">
@@ -81,21 +85,19 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
     ` : ''}
 
     <div class="pk-hero panel" style="--hc:${hero?.color || '#ff3b6b'}">
-      <div class="pk-hpic">${hero ? photoHTML(hero.art, { eager: true }) : ''}</div>
-      <div class="pk-hbody">
-        <div class="pk-hnm"><b>リーダー：${esc(hero?.name || '')}</b><span class="pk-match-cnt" data-v="match"></span></div>
-        <p>${esc(hero?.passive || '')}</p>
-        <p class="pk-hsp">${ICON.star} 必殺：<b>${esc(hero?.sp?.name || '')}</b>（${esc(hero?.sp?.desc || '')}）</p>
-      </div>
-      ${pickMode ? `<div class="pk-cnt"><span>選出</span><b data-v="count"></b><small>/${RULES.partySize}</small></div>` : ''}
+      <button type="button" class="pk-hbtn" data-act="hero" aria-label="リーダーの詳細">
+        <span class="pk-hpic">${hero ? photoHTML(hero.art, { eager: true }) : ''}</span>
+        <span class="pk-hbody">
+          <span class="pk-hnm"><b>${esc(hero?.name || '')}</b><span class="pk-match-cnt" data-v="match"></span></span>
+          <span class="pk-hsp">${ICON.star}${esc(hero?.sp?.name || '')}</span>
+        </span>
+        <span class="pk-hi">${ICON.info}</span>
+      </button>
+      ${pickMode ? `<div class="pk-cnt"><b data-v="count"></b><small>/${RULES.partySize}</small></div>` : ''}
     </div>
 
-    <div class="dk-tools">
-      <p>${pickMode ? `マッチした <b>${ctx.pool.length} 人</b> から <b>${RULES.partySize} 人</b> をタップで選択` : `マッチした <b>${ctx.pool.length} 人</b>`}<span class="muted">（長押し・ⓘ で詳細）</span></p>
-    </div>
-
-    <div class="scroll"><div class="card-grid pick pick3" data-v="grid"></div></div>
-    <p class="dk-warn" data-v="warn"></p>
+    <p class="dk-hint" data-v="hint"></p>
+    <div class="card-grid pick fit" data-v="grid"></div>
 
     <footer class="dk-foot">
       ${pickMode
@@ -107,6 +109,7 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
 
   const V = (k) => root.querySelector(`[data-v="${k}"]`);
   const grid = V('grid');
+  let fit = null;
 
   function selectedCards() {
     return ctx.pool.filter((c) => sel.has(c.k));
@@ -127,32 +130,34 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
         </div>`;
       })
       .join('');
+    fit?.refit();
   }
 
   function renderSum() {
     const cards = pickMode ? selectedCards() : ctx.pool;
     const matchN = cards.filter((c) => CARD_MAP[c.id]?.tag === heroTag).length;
     const combo = pickMode ? partyCombo(cards) : null;
-    const baseTxt = matchN > 0 ? `💖 相性×${matchN}` : '💖 相性 0';
+    const baseTxt = matchN > 0 ? `💖×${matchN}` : '💖 0';
     V('match').textContent = combo ? `${baseTxt}・${combo.badge}` : baseTxt;
     V('match').classList.toggle('hot', matchN > 0 || !!combo);
+    const hint = V('hint');
+    hint.classList.remove('warn');
     if (pickMode) {
       const n = cards.length;
       V('count').textContent = n;
       V('count').classList.toggle('short', n < RULES.partySize);
-      const warn = V('warn');
       if (n < RULES.partySize) {
         const lack = RULES.partySize - n;
         const spare = ctx.pool.length - n;
-        warn.textContent = spare > 0
-          ? `あと ${lack} 人えらべます（えらばないと「新人タロウ」が同行します）`
+        hint.textContent = spare > 0
+          ? `あと ${lack} 人えらべます（いないと「新人タロウ」が同行）`
           : `足りない ${lack} 人は「新人タロウ」が同行します`;
-        warn.hidden = false;
+        hint.classList.add('warn');
       } else {
-        warn.hidden = true;
+        hint.textContent = `${ctx.pool.length} 人から ${RULES.partySize} 人 ・ 長押しかⓘで詳細`;
       }
     } else {
-      V('warn').hidden = true;
+      hint.textContent = `マッチした ${ctx.pool.length} 人 ・ タップで詳細`;
     }
   }
 
@@ -268,6 +273,15 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
     if (a === 'back') {
       if (pickMode && !challenge) app.go('select');
       else app.go('title');
+    } else if (a === 'hero') {
+      openSheet(`<h2>リーダー：${esc(hero?.name || '')}</h2>
+        <div class="howto">
+          <p>${esc(hero?.passive || '')}</p>
+          <p>${ICON.star} 必殺：<b>${esc(hero?.sp?.name || '')}</b>（${esc(hero?.sp?.desc || '')}）</p>
+        </div>
+        <button class="btn primary wide" type="button" data-x>とじる</button>`, { label: 'リーダーの詳細' });
+    } else if (a === 'spot') {
+      if (spot) toast(`${spot.emoji} ${spot.name}：${spot.desc}`);
     } else if (a === 'saved') {
       openSaved();
     } else if (a === 'auto') {
@@ -289,6 +303,7 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
 
   renderGrid();
   renderSum();
+  fit = fitGrid(grid, { gapX: 8, gapY: 10, maxW: 124 });
   if (pickMode && !app.s.tips.party) {
     app.s.tips.party = true;
     app.save();
@@ -296,9 +311,9 @@ export default function deckScreen(root, { from, mode, cpu = null, spotId = null
       <div class="howto">
         <p>上の<b>「今日のデート場所」</b>と<b>「相手のメンバー」</b>を見て、マッチ候補から <b>3 人だけ</b> 選んで出陣します！</p>
         <p>カードの左上についている <b>💖</b> はリーダーとの相性◎、<b>📍</b> は今日のデート場所ボーナスありのしるし。</p>
-        <p>迷ったら初期のおまかせ 3 人のまま「この 3 人でデートへ！」を押してOKです。</p>
+        <p>迷ったら最初に選ばれている 3 人のまま「デートへ出発！」を押してOKです。</p>
       </div>
       <button class="btn primary wide" type="button" data-x>わかった</button>`, { label: '3 人を選ぼう' });
   }
-  return {};
+  return { unmount: () => fit?.stop() };
 }

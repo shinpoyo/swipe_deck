@@ -7,7 +7,8 @@ import { partyName } from '../deck.js';
 import { bigCard, thumbCard } from '../ui/cardview.js';
 import { showCardDetail } from '../ui/detail.js';
 import { ICON } from '../ui/icons.js';
-import { esc, anim, burst, pressable, toast, confirmBox } from '../ui/dom.js';
+import { esc, anim, burst, pressable, toast, confirmBox, openSheet } from '../ui/dom.js';
+import { fitGrid } from '../ui/fit.js';
 import { sfx } from '../audio.js';
 import { cpuFace } from './select.js';
 
@@ -31,47 +32,48 @@ export default function resultScreen(root, r, app) {
   let chBlock = '';
   if (ch) {
     if (ch.clear) {
-      chBlock = `<div class="rs-ch clear panel"><b>${ICON.trophy}5 人抜きチャレンジ クリア！</b><p>${ch.total} 人ぜんいんに勝ちました。すごい！</p></div>`;
+      chBlock = `<div class="rs-ch clear panel"><b>${ICON.trophy}5 人抜きチャレンジ クリア！</b><p>${ch.total} 人ぜんいんに勝ちました！</p></div>`;
     } else if (ch.over) {
-      chBlock = `<div class="rs-ch over panel"><b>記録：${ch.stage} 連勝</b><p>5 人抜きはここまで。ベスト記録 ${app.s.rec.best} 連勝</p></div>`;
+      chBlock = `<div class="rs-ch over panel"><b>記録：${ch.stage} 連勝</b><p>ベスト記録 ${app.s.rec.best} 連勝</p></div>`;
     } else {
       const nx = CPU_MAP[ch.next];
-      chBlock = `<div class="rs-ch panel"><b>${ch.stage} 連勝！</b><p>次の相手は <b>${esc(nx.name)}</b>。ボーナス出会い（${BONUS_DRAFT.size} 人から最大 ${BONUS_DRAFT.maxPicks} 人）で候補を増やそう！</p></div>`;
+      chBlock = `<div class="rs-ch panel"><b>${ch.stage} 連勝！</b><p>次は <b>${esc(nx.name)}</b>。ボーナス出会い（${BONUS_DRAFT.size} 人から ${BONUS_DRAFT.maxPicks} 人まで）へ</p></div>`;
     }
   }
 
+  // ごほうび解放は別のシートで見せる（結果画面を 1 画面に収めるため）。画面にはもう一度見るためのボタンだけ置く
   let reward = '';
+  let rewardSheet = '';
   if (r.unlockedCard) {
     const c = CARD_MAP[r.unlockedCard];
-    reward = `<div class="rs-reward panel">
+    reward = `<button type="button" class="rs-reward-chip" data-act="reward">${ICON.trophy}<span>ごほうび：「${esc(c.name)}」が出会いに登場！</span><b>見る</b></button>`;
+    rewardSheet = `<div class="rs-reward">
       <h3>${ICON.trophy}ごほうび解放</h3>
       <div class="rw-card">${bigCard(c.id, false, { quote: false })}</div>
       <p>「${esc(c.name)}」が出会いに出るようになった！</p>
       ${r.nextCpu ? `<div class="rw-next">${cpuFace(CPU_MAP[r.nextCpu], 'sm')}<p>次のライバル <b>${esc(CPU_MAP[r.nextCpu].name)}</b> に挑戦できる！</p></div>` : ''}
+      <button class="btn primary wide" type="button" data-x>OK</button>
     </div>`;
   }
 
+  const mvpIdx = r.mvp && r.units?.length ? r.units.findIndex((u) => u.id === r.mvp.id && !!u.sup === !!r.mvp.sup) : -1;
   const membersBlock = r.units?.length
     ? `<div class="rs-party panel">
         <div class="rs-party-hd">
           <span>${spot ? `${spot.emoji} ${esc(spot.name)}` : 'デート結果'}</span>
-          <small>リーダー：${esc(hero?.name || '')}</small>
+          <small>${r.mvp ? `MVP：<b>${esc(CARD_MAP[r.mvp.id].name)}</b>（${r.mvp.dealt} アピール）` : `リーダー：${esc(hero?.name || '')}`}</small>
         </div>
-        <div class="rs-party-grid">
-          ${r.units.map((u) => {
+        <div class="rs-party-grid" data-v="party">
+          ${r.units.map((u, i) => {
             const pct = u.maxHp ? Math.round((u.hp / u.maxHp) * 100) : 0;
-            return `<div class="rs-mem${u.alive ? '' : ' ko'}" data-id="${u.id}" data-sup="${u.sup ? 1 : 0}">
+            return `<div class="rs-mem${u.alive ? '' : ' ko'}${i === mvpIdx ? ' mvp' : ''}" data-id="${u.id}" data-sup="${u.sup ? 1 : 0}">
               ${thumbCard(u.id, u.sup)}
+              ${i === mvpIdx ? '<span class="rs-mvp-badge">MVP</span>' : ''}
               <div class="rs-mem-hp"><i style="width:${pct}%"></i><span>${u.alive ? `♥ ${u.hp}/${u.maxHp}` : 'DOWN'}</span></div>
             </div>`;
           }).join('')}
         </div>
       </div>`
-    : '';
-
-  const mvp = r.mvp
-    ? `<div class="rs-mvp panel"><div class="mv-card" data-id="${r.mvp.id}" data-sup="${r.mvp.sup ? 1 : 0}">${thumbCard(r.mvp.id, r.mvp.sup)}</div>
-        <div><h3>MVP</h3><p>「${esc(CARD_MAP[r.mvp.id].name)}」が合計 <b>${r.mvp.dealt}</b> アピールで大活躍！</p></div></div>`
     : '';
 
   let buttons = '';
@@ -90,29 +92,42 @@ export default function resultScreen(root, r, app) {
         <button class="btn" type="button" data-act="deck">候補一覧</button>
         <button class="btn" type="button" data-act="swipe">新しく出会う</button>
       </div>
-      <button class="btn plain wide" type="button" data-act="title">${ICON.back}タイトルへ</button>`;
+`;
   }
 
   root.innerHTML = `
-    <div class="scroll rs">
+    <div class="rs">
       <div class="rs-head ${kind}">
+        ${ch ? '' : `<button class="icon-btn rs-home" type="button" data-act="title" aria-label="タイトルへ">${ICON.back}</button>`}
         <p class="rs-big">${r.win ? 'WIN!' : r.draw ? 'DRAW' : 'LOSE…'}</p>
         ${rank ? `<div class="rank rk-${rank}"><span>ランク</span><b>${rank}</b></div>` : ''}
-        ${r.surrendered ? '<p class="muted">こうさんしました</p>' : ''}
+        ${r.surrendered ? '<p class="muted rs-sur">こうさんしました</p>' : ''}
       </div>
-      <div class="rs-cpu" style="--cc:${cpu.color}">${cpuFace(cpu)}<p class="bubble left">${esc(r.win ? cpu.lines.lose : r.draw ? 'いい勝負だったね！' : cpu.lines.win)}</p></div>
+      <div class="rs-cpu" style="--cc:${cpu.color}">${cpuFace(cpu, 'sm')}<p class="bubble left">${esc(r.win ? cpu.lines.lose : r.draw ? 'いい勝負だったね！' : cpu.lines.win)}</p></div>
       ${chBlock}
       ${reward}
       ${membersBlock}
       <div class="rs-stats panel">
-        <div><span>生き残り</span><b>${r.alive ?? 0}<small>/3人</small></b></div>
-        <div><span>合計アピール</span><b>${r.dealt ?? 0}</b></div>
-        <div><span>回復ハート</span><b>+${r.healed ?? 0}</b></div>
-        <div><span>決着ターン</span><b>${r.turns ?? 1}</b></div>
+        <div><span>生き残り</span><b>${r.alive ?? 0}<small>/3</small></b></div>
+        <div><span>アピール</span><b>${r.dealt ?? 0}</b></div>
+        <div><span>回復</span><b>+${r.healed ?? 0}</b></div>
+        <div><span>ターン</span><b>${r.turns ?? 1}</b></div>
       </div>
-      ${mvp}
     </div>
     <footer class="rs-foot">${buttons}</footer>`;
+
+  const partyGrid = root.querySelector('[data-v="party"]');
+  const fit = partyGrid ? fitGrid(partyGrid, { gapX: 10, gapY: 0, extraH: 22, maxW: 120, minCols: 3, maxCols: 3 }) : null;
+
+  function showReward() {
+    if (!rewardSheet) return;
+    sfx('unlock');
+    const sh = openSheet(rewardSheet, { cls: 'reward-wrap', label: 'ごほうび解放' });
+    const rc = sh.el.querySelector('.rw-card');
+    if (rc) anim(rc, [{ transform: 'rotateY(90deg) scale(.6)', opacity: 0 }, { transform: 'rotateY(0) scale(1)', opacity: 1 }], { duration: 500, delay: 120, fill: 'backwards', easing: 'ease-out', raw: true });
+    pressable(sh.el, '.rw-card .card', { tap: (t) => showCardDetail(t.dataset.id, false) });
+  }
+  let rewardTimer = 0;
 
   const head = root.querySelector('.rs-big');
   anim(head, [{ transform: 'scale(.3) rotate(-10deg)', opacity: 0 }, { transform: 'scale(1.1) rotate(-3deg)', opacity: 1, offset: 0.7 }, { transform: 'scale(1) rotate(-3deg)', opacity: 1 }], { duration: 500, easing: 'ease-out', raw: true });
@@ -120,22 +135,18 @@ export default function resultScreen(root, r, app) {
     const rr = root.getBoundingClientRect();
     setTimeout(() => burst(root, rr.width / 2, 90, { n: 24, spread: rr.width * 0.5, life: 1200 }), 200);
   }
-  if (r.unlockedCard) {
-    setTimeout(() => sfx('unlock'), 460);
-    const rc = root.querySelector('.rw-card');
-    if (rc) anim(rc, [{ transform: 'rotateY(90deg) scale(.6)', opacity: 0 }, { transform: 'rotateY(0) scale(1)', opacity: 1 }], { duration: 500, delay: 360, fill: 'backwards', easing: 'ease-out', raw: true });
-  }
+  if (r.unlockedCard) rewardTimer = setTimeout(showReward, 900);
 
-  pressable(root, '.rs-mem, .mv-card', {
+  pressable(root, '.rs-mem', {
     tap: (t) => showCardDetail(t.dataset.id, t.dataset.sup === '1'),
   });
-  pressable(root, '.rw-card .card', { tap: (t) => showCardDetail(t.dataset.id, false) });
 
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     sfx('tap');
     switch (b.dataset.act) {
+      case 'reward': clearTimeout(rewardTimer); showReward(); break;
       case 'bonus': app.startBonus(); break;
       case 'select': app.go('select'); break;
       case 'rematch': app.toPartyPick(cpu, 'free'); break;
@@ -158,5 +169,10 @@ export default function resultScreen(root, r, app) {
       default: break;
     }
   });
-  return {};
+  return {
+    unmount() {
+      clearTimeout(rewardTimer);
+      fit?.stop();
+    },
+  };
 }
